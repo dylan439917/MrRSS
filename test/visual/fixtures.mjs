@@ -1,0 +1,119 @@
+// Generates deterministic offline feeds for visual regression screenshots.
+// Usage: node test/visual/fixtures.mjs <outDir> <baseURL>
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const [outDir, base = 'http://127.0.0.1:8765'] = process.argv.slice(2);
+if (!outDir) {
+  console.error('usage: node fixtures.mjs <outDir> [baseURL]');
+  process.exit(2);
+}
+
+const colors = [
+  '#e76f51',
+  '#2a9d8f',
+  '#264653',
+  '#f4a261',
+  '#8ab17d',
+  '#6d597a',
+  '#457b9d',
+  '#e9c46a',
+];
+const sizes = [
+  [800, 600],
+  [600, 900],
+  [800, 800],
+  [900, 500],
+];
+
+mkdirSync(join(outDir, 'img'), { recursive: true });
+for (let i = 0; i < 12; i++) {
+  const [w, h] = sizes[i % sizes.length];
+  const c = colors[i % colors.length];
+  writeFileSync(
+    join(outDir, 'img', `p${i}.svg`),
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${c}"/>` +
+      `<circle cx="${w / 2}" cy="${h / 2}" r="${Math.min(w, h) / 4}" fill="#fff" opacity=".35"/>` +
+      `<text x="24" y="${h - 30}" font-size="40" fill="#fff" font-family="sans-serif">Sample ${i}</text></svg>`
+  );
+}
+
+const esc = (s) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Dates are relative to "now" so relative-time labels stay identical between runs.
+const now = Date.now();
+// Each feed gets a distinct minute offset so cross-feed ordering is stable.
+const date = (hoursAgo, feedOffset = 0) =>
+  new Date(now - hoursAgo * 3600e3 - (feedOffset + 1) * 60e3).toUTCString();
+const rss = (title, items, ns = '') =>
+  `<?xml version="1.0"?><rss version="2.0" ${ns}><channel><title>${title}</title><link>${base}/</link>` +
+  `<description>${title} fixture</description>${items.join('')}</channel></rss>`;
+const img = (n) => `<img src="${base}/img/p${n % 12}.svg">`;
+const lorem =
+  'MrRSS fixture paragraph used for baseline screenshots. It contains enough text to wrap across several lines in the reading pane so typography, spacing and line height can be compared before and after the redesign.';
+
+const feeds = {
+  'articles.xml': rss(
+    'Fixture Blog',
+    Array.from({ length: 10 }, (_, k) => {
+      const body =
+        `<p>${lorem}</p><h2>Section</h2><p>${lorem}</p>` +
+        `<pre><code>func main() {\n  fmt.Println("hello ${k}")\n}</code></pre>` +
+        `<table><tr><th>Col A</th><th>Col B</th></tr><tr><td>1</td><td>2</td></tr></table>` +
+        `<p>${img(k)}</p><blockquote>${lorem}</blockquote><p>${lorem}</p>`;
+      return (
+        `<item><title>Engineering note #${k}: designing a local-first reader</title><link>${base}/a/${k}</link>` +
+        `<guid>a${k}</guid><author>dev@example.com (Alice Chen)</author><pubDate>${date(k * 3)}</pubDate>` +
+        `<description>${esc(body)}</description></item>`
+      );
+    })
+  ),
+  'social.xml': rss(
+    'Fixture Social',
+    Array.from({ length: 12 }, (_, k) => {
+      const body =
+        `<p>Short social post number ${k} — quick thought about RSS readers, timelines and reading flow. #rss</p>` +
+        Array.from({ length: k % 4 }, (_, j) => img(k + j)).join('');
+      return (
+        `<item><title>Status update ${k}</title><link>${base}/s/${k}</link><guid>s${k}</guid>` +
+        `<author>@sample_user</author><pubDate>${date(k * 3, 1)}</pubDate><description>${esc(body)}</description></item>`
+      );
+    })
+  ),
+  'pictures.xml': rss(
+    'Fixture Pictures',
+    Array.from(
+      { length: 12 },
+      (_, k) =>
+        `<item><title>Photo ${k}</title><link>${base}/p/${k}</link><guid>p${k}</guid><pubDate>${date(k * 3, 2)}</pubDate>` +
+        `<description>${esc(img(k))}</description><enclosure url="${base}/img/p${k}.svg" type="image/svg+xml" length="1"/></item>`
+    )
+  ),
+  'podcast.xml': rss(
+    'Fixture Podcast',
+    Array.from(
+      { length: 6 },
+      (_, k) =>
+        `<item><title>Episode ${k}: talking about feeds</title><link>${base}/e/${k}</link><guid>e${k}</guid>` +
+        `<pubDate>${date(k * 24, 3)}</pubDate><description>Show notes for episode ${k}. ${lorem}</description>` +
+        `<enclosure url="${base}/audio/e${k}.mp3" type="audio/mpeg" length="1000"/>` +
+        `<itunes:duration>00:42:${String(k).padStart(2, '0')}</itunes:duration><itunes:image href="${base}/img/p${k}.svg"/></item>`
+    ),
+    'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"'
+  ),
+  'videos.xml': rss(
+    'Fixture Videos',
+    Array.from(
+      { length: 6 },
+      (_, k) =>
+        `<item><title>Video ${k}: a walkthrough</title><link>https://www.youtube.com/watch?v=dQw4w9WgXc${k}</link>` +
+        `<guid>v${k}</guid><pubDate>${date(k * 15, 4)}</pubDate>` +
+        `<description>${esc(img(k + 3) + `<p>Video description ${k}.</p>`)}</description>` +
+        `<media:group><media:thumbnail url="${base}/img/p${(k + 3) % 12}.svg"/></media:group></item>`
+    ),
+    'xmlns:media="http://search.yahoo.com/mrss/"'
+  ),
+};
+
+for (const [name, xml] of Object.entries(feeds)) writeFileSync(join(outDir, name), xml);
+console.log(`fixtures written to ${outDir}`);

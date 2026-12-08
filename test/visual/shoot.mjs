@@ -1,0 +1,188 @@
+// Visual regression capture for the MrRSS UI.
+//
+// Starts an offline fixture feed server and a server-mode MrRSS binary with a
+// throw-away data directory, subscribes to the fixtures, then captures a fixed
+// set of screenshots. Never touches a real MrRSS data directory.
+//
+// Usage:
+//   node test/visual/shoot.mjs --server <path/to/mrrss-server> --out <dir> [--port 1299]
+//
+// Requires Playwright (the pre-installed one, or `npm i -g playwright`).
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const args = Object.fromEntries(
+  process.argv
+    .slice(2)
+    .reduce((acc, v, i, a) => (v.startsWith('--') ? [...acc, [v.slice(2), a[i + 1]]] : acc), [])
+);
+const serverBin = args.server;
+const outDir = args.out;
+const port = Number(args.port || 1299);
+const fixturePort = Number(args['fixture-port'] || 8765);
+if (!serverBin || !outDir) {
+  console.error('usage: node shoot.mjs --server <mrrss-server> --out <dir> [--port 1299]');
+  process.exit(2);
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+let chromium;
+try {
+  ({ chromium } = require('playwright'));
+} catch {
+  ({ chromium } = await import('playwright'));
+}
+
+const work = mkdtempSync(join(tmpdir(), 'mrrss-visual-'));
+const fixtures = join(work, 'fixtures');
+const dataDir = join(work, 'data');
+mkdirSync(dataDir);
+mkdirSync(outDir, { recursive: true });
+
+const fixtureBase = `http://127.0.0.1:${fixturePort}`;
+await new Promise((resolve, reject) => {
+  const p = spawn(process.execPath, [join(here, 'fixtures.mjs'), fixtures, fixtureBase], {
+    stdio: 'inherit',
+  });
+  p.on('exit', (c) => (c === 0 ? resolve() : reject(new Error('fixture generation failed'))));
+});
+
+const types = { '.xml': 'application/rss+xml', '.svg': 'image/svg+xml' };
+const fixtureServer = createServer((req, res) => {
+  const file = join(fixtures, decodeURIComponent(new URL(req.url, fixtureBase).pathname));
+  if (!file.startsWith(fixtures) || !existsSync(file)) {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream' });
+  res.end(readFileSync(file));
+}).listen(fixturePort, '127.0.0.1');
+
+const app = spawn(
+  serverBin,
+  ['--host', '127.0.0.1', '--port', String(port), '--data-dir', dataDir],
+  {
+    stdio: ['ignore', 'ignore', 'inherit'],
+  }
+);
+const base = `http://127.0.0.1:${port}`;
+
+const cleanup = () => {
+  app.kill();
+  fixtureServer.close();
+  rmSync(work, { recursive: true, force: true });
+};
+process.on('SIGINT', () => {
+  cleanup();
+  process.exit(130);
+});
+
+async function waitFor(fn, label, timeout = 30000) {
+  const start = Date.now();
+  for (;;) {
+    try {
+      if (await fn()) return;
+    } catch {
+      /* retry */
+    }
+    if (Date.now() - start > timeout) throw new Error(`timeout waiting for ${label}`);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+const feeds = [
+  ['articles', 'Fixture Blog'],
+  ['social', 'Fixture Social'],
+  ['pictures', 'Fixture Pictures'],
+  ['videos', 'Fixture Videos'],
+  ['podcast', 'Fixture Podcast'],
+];
+
+try {
+  await waitFor(async () => (await fetch(base + '/')).ok, 'mrrss server');
+  // No update check: it needs the network and shows a toast that varies between runs.
+  await fetch(base + '/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ update_check_enabled: 'false' }),
+  });
+  for (const [name] of feeds) {
+    await fetch(base + '/api/feeds/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: `${fixtureBase}/${name}.xml`,
+        category: name,
+        is_image_mode: name === 'pictures',
+      }),
+    });
+  }
+  await waitFor(async () => {
+    const list = await (await fetch(base + '/api/feeds')).json();
+    return Array.isArray(list) && list.length === feeds.length;
+  }, 'feeds');
+  // Give the background fetch a moment to store articles.
+  await new Promise((r) => setTimeout(r, 3000));
+
+  const browser = await chromium.launch();
+  const shots = [];
+  for (const scheme of ['light', 'dark']) {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: scheme,
+    });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // Freeze animations and the caret so screenshots are comparable.
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const s = document.createElement('style');
+        s.textContent =
+          '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}';
+        document.head.appendChild(s);
+      });
+    });
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    await page.waitForTimeout(1500);
+    const shot = async (name) => {
+      const file = `${scheme}-${name}.png`;
+      await page.screenshot({ path: join(outDir, file) });
+      shots.push(file);
+    };
+    await shot('00-home');
+    for (const [name, title] of feeds) {
+      const link = page.getByText(title, { exact: true }).first();
+      if (!(await link.count())) continue;
+      await link.click();
+      await page.waitForTimeout(1200);
+      await shot(`${name}-list`);
+      const first = page.locator('[data-article-id]').first();
+      if (await first.count()) {
+        await first.click();
+        await page.waitForTimeout(1500);
+        await shot(`${name}-detail`);
+        await page.keyboard.press('Escape');
+      }
+    }
+    await page.keyboard.press(',');
+    await page.waitForTimeout(800);
+    await shot('settings');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 820, height: 900 });
+    await page.waitForTimeout(800);
+    await shot('narrow-820');
+    if (errors.length) console.warn(`[${scheme}] page errors:`, errors);
+    await page.close();
+  }
+  await browser.close();
+  console.log(`${shots.length} screenshots written to ${outDir}`);
+} finally {
+  cleanup();
+}
