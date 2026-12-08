@@ -63,6 +63,7 @@ var AllSettings = []SettingDef{
 	{Key: "default_view_mode", Encrypted: false},
 	{Key: "feed_drawer_expanded", Encrypted: false},
 	{Key: "feed_drawer_pinned", Encrypted: false},
+	{Key: "feed_view_overrides", Encrypted: false},
 	{Key: "freshrss_api_password", Encrypted: true},
 	{Key: "freshrss_auto_sync_interval", Encrypted: false},
 	{Key: "freshrss_enabled", Encrypted: false},

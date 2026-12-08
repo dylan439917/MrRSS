@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { useAppStore } from './app';
 import { useSidebar } from '@/composables/core/useSidebar';
 import { setSettingsFromRawData } from '@/composables/core/useSettings';
@@ -39,7 +40,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  // Stores share the settings object; stop each test's watchers.
+  useAppStore().$dispose();
+  vi.unstubAllGlobals();
+});
 
 describe('feed views', () => {
   it('defaults to the All view and leaves queries unrestricted', async () => {
@@ -198,5 +203,61 @@ describe('category context menu inside a view', () => {
     expect((await openCategoryMenu('Tech')).items.map((i) => i.action)).toContain(
       'unsubscribeCategory'
     );
+  });
+});
+
+describe('manual view choices and media statistics', () => {
+  it('moves a feed with a manual choice and saves only existing feeds', async () => {
+    setSettingsFromRawData({ feed_view_overrides: '{"999":"audio"}' });
+    const store = useAppStore();
+    store.feeds = feeds;
+    expect(store.feedViews.get(1)).toBe('articles');
+
+    expect(await store.setFeedViewOverride(1, 'videos')).toBe(true);
+    const save = fetchMock.mock.calls.find(([url]) => url === '/api/settings');
+    expect(JSON.parse(save![1].body)).toEqual({ feed_view_overrides: '{"1":"videos"}' });
+    expect(store.feedViews.get(1)).toBe('videos');
+    expect(store.feedViewInfo.get(1)?.source).toBe('manual');
+
+    expect(await store.setFeedViewOverride(1, null)).toBe(true);
+    expect(store.feedViews.get(1)).toBe('articles');
+  });
+
+  it('keeps the previous choice when saving fails', async () => {
+    setSettingsFromRawData({ feed_view_overrides: '{}' });
+    const store = useAppStore();
+    store.feeds = feeds;
+    fetchMock.mockResolvedValue(new Response('', { status: 500 }));
+    expect(await store.setFeedViewOverride(1, 'social')).toBe(false);
+    expect(store.feedViews.get(1)).toBe('articles');
+  });
+
+  it('recognises podcasts from attachments once statistics load', async () => {
+    setSettingsFromRawData({ feed_view_overrides: '{}' });
+    const store = useAppStore();
+    store.feeds = feeds;
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/feeds/media-stats'
+        ? new Response(JSON.stringify({ 1: { sampled: 8, audio: 8, video: 0 } }))
+        : new Response('[]')
+    );
+    await store.fetchFeedMediaStats();
+    expect(store.feedViewInfo.get(1)).toEqual({ view: 'audio', source: 'media' });
+  });
+
+  it('reloads an open view and drops a selection that left it', async () => {
+    setSettingsFromRawData({ feed_view_overrides: '{}' });
+    const store = useAppStore();
+    store.feeds = feeds;
+    store.currentView = 'social';
+    store.currentFeedId = 2;
+    await nextTick();
+    fetchMock.mockClear();
+
+    await store.setFeedViewOverride(2, 'articles');
+    await nextTick();
+    expect(store.currentFeedId).toBeNull();
+    await vi.waitFor(() => expect(articleRequests()).toHaveLength(1));
+    expect(new URL(articleRequests()[0], 'http://x').searchParams.get('feed_ids')).toBe('3');
   });
 });

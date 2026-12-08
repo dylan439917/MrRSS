@@ -18,6 +18,7 @@ import SavedFilterItem from './SavedFilterItem.vue';
 import SidebarViewSwitcher from './SidebarViewSwitcher.vue';
 import SidebarSmartLists from './SidebarSmartLists.vue';
 import SidebarFooter from './SidebarFooter.vue';
+import FeedViewDialog from './FeedViewDialog.vue';
 import SavedFilterModal from '@/components/modals/filter/SavedFilterModal.vue';
 import {
   PhX,
@@ -234,6 +235,7 @@ function toggleEditMode() {
 
 const {
   contentOptionsFeed,
+  viewChoiceFeed,
   tree,
   categoryUnreadCounts,
   feedUnreadCounts,
@@ -983,6 +985,9 @@ function handleFilterDragEnd() {
       @close="closeEditModal"
       @save="handleEditFilter"
     />
+  </Teleport>
+  <Teleport to="body">
+    <FeedViewDialog v-if="viewChoiceFeed" :feed="viewChoiceFeed" @close="viewChoiceFeed = null" />
   </Teleport>
   <Teleport to="body">
     <BaseModal

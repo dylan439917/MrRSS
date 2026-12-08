@@ -102,7 +102,7 @@ const feeds = [
   ['social', 'Fixture Social', 'twitter/user/sample_user.xml'],
   ['pictures', 'Fixture Pictures', 'pictures.xml'],
   ['videos', 'Fixture Videos', 'feeds/videos.xml'],
-  ['podcast', 'Fixture Podcast', 'podcast/feed.xml'],
+  ['podcast', 'Fixture Podcast', 'shows/feed.xml'],
 ];
 
 try {
@@ -190,6 +190,17 @@ try {
     await press('b');
     await shot('sidebar-collapsed');
     await press('b');
+    // Feed context menu and the view dialog, where available.
+    await page.getByText('Fixture Blog', { exact: true }).first().click({ button: 'right' });
+    await page.waitForTimeout(500);
+    await shot('feed-context-menu');
+    const showAs = page.getByRole('menuitem', { name: 'Show in view…' });
+    if (await showAs.count()) {
+      await showAs.click();
+      await page.waitForTimeout(700);
+      await shot('feed-view-dialog');
+    }
+    await press('Escape', 500);
     await page.keyboard.press(',');
     await page.waitForTimeout(800);
     await shot('settings');

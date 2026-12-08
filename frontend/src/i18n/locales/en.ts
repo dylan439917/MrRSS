@@ -1759,6 +1759,17 @@ const en: TranslationMessages = {
       audio: 'Audio',
       next: 'Next view',
       previous: 'Previous view',
+      showAs: 'Show in view…',
+      automatic: 'Automatic',
+      automaticHint: '{view}, {reason}',
+      moved: 'Feed now shows in {view}',
+      source: {
+        manual: 'chosen by you',
+        imageMode: 'because Image mode is on',
+        address: 'based on the feed address',
+        media: 'based on attachments in recent articles',
+        default: 'no audio, video or social signals found',
+      },
       unreadCount: '{count} unread',
       emptyTitle: 'No {view} subscriptions yet',
       emptyHint:

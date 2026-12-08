@@ -64,6 +64,7 @@ type Defaults struct {
 	DefaultViewMode string              `json:"default_view_mode"`
 	FeedDrawerExpanded bool             `json:"feed_drawer_expanded"`
 	FeedDrawerPinned bool               `json:"feed_drawer_pinned"`
+	FeedViewOverrides string            `json:"feed_view_overrides"`
 	FreshRSSAPIPassword string          `json:"freshrss_api_password"`
 	FreshRSSAutoSyncInterval int        `json:"freshrss_auto_sync_interval"`
 	FreshRSSEnabled bool                `json:"freshrss_enabled"`
@@ -295,6 +296,8 @@ func GetString(key string) string {
 		return strconv.FormatBool(defaults.FeedDrawerExpanded)
 	case "feed_drawer_pinned":
 		return strconv.FormatBool(defaults.FeedDrawerPinned)
+	case "feed_view_overrides":
+		return defaults.FeedViewOverrides
 	case "freshrss_api_password":
 		return defaults.FreshRSSAPIPassword
 	case "freshrss_auto_sync_interval":

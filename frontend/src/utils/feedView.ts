@@ -158,7 +158,99 @@ export function inferFeedView(
   return 'articles';
 }
 
-/** Whether a feed belongs to the given view selection. */
+/** Whether a feed belongs to the given view selection, by its URL alone. */
 export function feedInView(feed: Parameters<typeof inferFeedView>[0], view: ViewSelection) {
   return view === 'all' || inferFeedView(feed) === view;
+}
+
+export const FEED_VIEWS: readonly FeedView[] = [
+  'articles',
+  'social',
+  'pictures',
+  'videos',
+  'audio',
+];
+
+export function isFeedView(value: unknown): value is FeedView {
+  return typeof value === 'string' && (FEED_VIEWS as readonly string[]).includes(value);
+}
+
+/** Attachments of a feed's recent articles, from GET /api/feeds/media-stats. */
+export interface FeedMediaStats {
+  sampled: number;
+  audio: number;
+  video: number;
+}
+
+// A feed is classified by its attachments only once a few articles are known
+// and most of them carry the same kind of media.
+export const MEDIA_MIN_SAMPLE = 3;
+export const MEDIA_MIN_RATIO = 0.5;
+
+export function inferFeedViewFromMedia(stats: FeedMediaStats | undefined): FeedView | null {
+  if (!stats || stats.sampled < MEDIA_MIN_SAMPLE) return null;
+  const audio = stats.audio / stats.sampled;
+  const video = stats.video / stats.sampled;
+  if (audio >= MEDIA_MIN_RATIO && audio >= video) return 'audio';
+  if (video >= MEDIA_MIN_RATIO) return 'videos';
+  return null;
+}
+
+/** Why a feed is shown in its view. */
+export type FeedViewSource = 'manual' | 'imageMode' | 'address' | 'media' | 'default';
+
+export interface ResolvedFeedView {
+  view: FeedView;
+  source: FeedViewSource;
+}
+
+/**
+ * Decides a feed's view: a manual choice wins, then image mode and the
+ * subscription address, then the attachments of its recent articles.
+ */
+export function resolveFeedView(
+  feed: Parameters<typeof inferFeedView>[0],
+  hints: { override?: FeedView; stats?: FeedMediaStats } = {}
+): ResolvedFeedView {
+  if (hints.override) return { view: hints.override, source: 'manual' };
+  if (feed.is_image_mode) return { view: 'pictures', source: 'imageMode' };
+  const byAddress = inferFeedView(feed);
+  if (byAddress !== 'articles') return { view: byAddress, source: 'address' };
+  const byMedia = inferFeedViewFromMedia(hints.stats);
+  if (byMedia) return { view: byMedia, source: 'media' };
+  return { view: 'articles', source: 'default' };
+}
+
+/** Reads the feed_view_overrides setting, ignoring malformed entries. */
+export function parseViewOverrides(raw: unknown): Map<number, FeedView> {
+  const result = new Map<number, FeedView>();
+  if (typeof raw !== 'string' || !raw) return result;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return result;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return result;
+  for (const [key, value] of Object.entries(data)) {
+    const id = Number(key);
+    if (Number.isSafeInteger(id) && id > 0 && isFeedView(value)) result.set(id, value);
+  }
+  return result;
+}
+
+/**
+ * Serialises overrides for storage, dropping feeds that no longer exist so the
+ * setting does not grow with every unsubscribed feed.
+ */
+export function serializeViewOverrides(
+  overrides: Map<number, FeedView>,
+  existingFeedIds: Iterable<number>
+): string {
+  const existing = new Set(existingFeedIds);
+  const entries = [...overrides]
+    .filter(([id]) => existing.has(id))
+    .sort(([a], [b]) => a - b)
+    .map(([id, view]) => [String(id), view]);
+  return JSON.stringify(Object.fromEntries(entries));
 }

@@ -90,7 +90,8 @@ const feeds = {
         `<description>${esc(img(k))}</description><enclosure url="${base}/img/p${k}.svg" type="image/svg+xml" length="1"/></item>`
     )
   ),
-  'podcast/feed.xml': rss(
+  // No address hint: MrRSS recognises this one from its audio attachments.
+  'shows/feed.xml': rss(
     'Fixture Podcast',
     Array.from(
       { length: 6 },
