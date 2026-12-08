@@ -24,6 +24,8 @@ import {
   PhFunnel,
   PhSidebar,
   PhRss,
+  PhCaretLeft,
+  PhCaretRight,
 } from '@phosphor-icons/vue';
 import ShortcutItem from './ShortcutItem.vue';
 import type { SettingsData } from '@/types/settings';
@@ -105,6 +107,8 @@ const shortcutGroups = computed<Array<{ label: string; items: ShortcutItemData[]
         label: t(shortcutSearchLabels.goToReadLater),
         icon: PhClockCountdown,
       },
+      { key: 'nextView', label: t(shortcutSearchLabels.nextView), icon: PhCaretRight },
+      { key: 'previousView', label: t(shortcutSearchLabels.previousView), icon: PhCaretLeft },
     ],
   },
   {

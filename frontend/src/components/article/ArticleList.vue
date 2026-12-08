@@ -592,7 +592,11 @@ const articleListTitle = computed(() => {
     return filterText ? `${truncatedCategory} - ${filterText}` : truncatedCategory;
   }
 
-  // No temporary selection, show filter only
+  // No temporary selection: show the view, then the filter.
+  if (store.currentView !== 'all' && store.currentFilter !== 'imageGallery') {
+    const viewText = t(`sidebar.view.${store.currentView}`);
+    return store.currentFilter === 'all' ? viewText : `${viewText} - ${getFilterText()}`;
+  }
   return getFilterText() || t('sidebar.feedList.articles');
 });
 
@@ -1108,7 +1112,13 @@ async function markAllAsRead(): Promise<void> {
         window.showToast(t('article.action.batchReadUpdateFailed'), 'error');
       }
     } else {
-      if (await store.markAllAsRead(feedId, feedId === undefined ? category : undefined)) {
+      // Inside a view, "all" means the view's feeds, never every article.
+      const viewFeedIds = store.viewScopedFeedIds();
+      const marked =
+        viewFeedIds !== null
+          ? await store.markFeedsAsRead(viewFeedIds)
+          : await store.markAllAsRead(feedId, feedId === undefined ? category : undefined);
+      if (marked) {
         window.showToast(t('article.action.markedAllAsRead'), 'success');
       } else {
         window.showToast(t('article.action.batchReadUpdateFailed'), 'error');

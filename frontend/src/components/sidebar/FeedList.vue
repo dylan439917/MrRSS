@@ -6,6 +6,7 @@ import { nextTick, ref, computed, useTemplateRef, watch, onMounted, onUnmounted 
 import { useAppStore } from '@/stores/app';
 import { useI18n } from 'vue-i18n';
 import { useSidebarSort, sidebarSortModes } from '@/composables/ui/useSidebarSort';
+import { withShortcut } from '@/composables/ui/shortcutBindings';
 import { useCategoryOrder } from '@/composables/ui/useCategoryOrder';
 import { useDragDrop } from '@/composables/ui/useDragDrop';
 import { useSidebar } from '@/composables/core/useSidebar';
@@ -14,6 +15,9 @@ import { useArticleFilter } from '@/composables/article/useArticleFilter';
 import { useSavedFilters } from '@/composables/article/useSavedFilters';
 import SidebarCategory from './SidebarCategory.vue';
 import SavedFilterItem from './SavedFilterItem.vue';
+import SidebarViewSwitcher from './SidebarViewSwitcher.vue';
+import SidebarSmartLists from './SidebarSmartLists.vue';
+import SidebarFooter from './SidebarFooter.vue';
 import SavedFilterModal from '@/components/modals/filter/SavedFilterModal.vue';
 import {
   PhX,
@@ -25,6 +29,7 @@ import {
   PhSortAscending,
   PhCaretDown,
   PhMagnifyingGlass,
+  PhSidebarSimple,
 } from '@phosphor-icons/vue';
 import type { Feed } from '@/types/models';
 import type { FilterCondition, SavedFilter } from '@/types/filter';
@@ -439,19 +444,23 @@ const filteredTree = computed(() => {
   if (drawerType.value !== 'feeds' || !tree.value) return { tree: {}, uncategorized: [] };
 
   const imageModeOnly = store.currentFilter === 'imageGallery';
+  const view = store.currentView;
+  // The gallery lists every image-mode feed; elsewhere the sidebar follows the view.
+  const visible = (f: Feed) =>
+    imageModeOnly ? !!f.is_image_mode : view === 'all' || store.feedViews.get(f.id) === view;
 
   // Filter feeds in categories
   const filteredTree: Record<string, any> = {};
 
   const treeData = tree.value.tree || {};
   for (const [name, data] of Object.entries(treeData)) {
-    const filteredFeeds = data._feeds.filter((f: Feed) => !imageModeOnly || f.is_image_mode);
+    const filteredFeeds = data._feeds.filter(visible);
 
     // Filter children recursively
     const filterChildren = (children: Record<string, any>): Record<string, any> => {
       const result: Record<string, any> = {};
       for (const [childName, childData] of Object.entries(children)) {
-        const childFeeds = childData._feeds.filter((f: Feed) => !imageModeOnly || f.is_image_mode);
+        const childFeeds = childData._feeds.filter(visible);
         const childChildren = filterChildren(childData._children);
 
         if (childFeeds.length > 0 || Object.keys(childChildren).length > 0) {
@@ -478,9 +487,7 @@ const filteredTree = computed(() => {
 
   // Filter uncategorized feeds
   const uncategorizedFeeds = tree.value?.uncategorized || [];
-  const filteredUncategorized = uncategorizedFeeds.filter(
-    (f: Feed) => !imageModeOnly || f.is_image_mode
-  );
+  const filteredUncategorized = uncategorizedFeeds.filter(visible);
 
   return {
     tree: filteredTree,
@@ -488,11 +495,21 @@ const filteredTree = computed(() => {
   };
 });
 
-// Get drawer title
-const drawerTitle = computed(() => {
-  // Always show "Feeds" regardless of filter
-  return t('sidebar.feedList.feeds');
-});
+// Accessible name of the sidebar region.
+const drawerTitle = computed(() => t('sidebar.feedList.feeds'));
+// Visible heading: the active view.
+const viewTitle = computed(() =>
+  store.currentFilter === 'imageGallery'
+    ? t('sidebar.activity.imageGallery')
+    : t(`sidebar.view.${store.currentView}`)
+);
+const isViewEmpty = computed(
+  () =>
+    !searchQuery.value &&
+    store.feeds.length > 0 &&
+    Object.keys(filteredTree.value.tree).length === 0 &&
+    filteredTree.value.uncategorized.length === 0
+);
 
 function handleClose() {
   // Always allow closing, regardless of pinned state
@@ -656,27 +673,29 @@ function handleFilterDragEnd() {
       v-if="isExpanded || isPinned"
       role="complementary"
       :aria-label="drawerTitle"
-      class="w-[280px] min-w-[280px] max-w-[80vw] md:w-[280px] md:min-w-[280px] flex flex-col h-full flex-shrink-0 relative border-r border-border feed-drawer-width z-20"
-      :class="isPinned ? 'bg-bg-primary' : 'overlay-surface feed-drawer-floating'"
+      class="unified-sidebar w-[280px] min-w-[280px] max-w-[80vw] md:w-[280px] md:min-w-[280px] flex flex-col h-full flex-shrink-0 relative feed-drawer-width z-20"
+      :class="
+        isPinned
+          ? 'bg-surface-sidebar border-r border-line-subtle'
+          : 'overlay-surface feed-drawer-floating'
+      "
     >
-      <!-- Drawer Header -->
-      <div
-        class="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-2 py-1.5 sm:px-4 sm:py-2"
-        :class="isPinned ? 'bg-bg-primary' : 'overlay-heading overlay-heading--soft'"
-      >
-        <h3 class="m-0 truncate text-base font-semibold sm:text-lg" :title="drawerTitle">
-          {{ drawerTitle }}
-        </h3>
-        <div class="flex shrink-0 items-center gap-1 sm:gap-2">
+      <!-- Header: active view and sidebar actions -->
+      <div class="sidebar-header">
+        <h2 class="sidebar-header__title" :title="viewTitle">
+          {{ viewTitle }}
+        </h2>
+        <div class="flex shrink-0 items-center gap-0.5">
           <!-- Pin/Unpin Button -->
           <button
-            class="text-text-secondary hover:text-text-primary hover:bg-bg-tertiary p-1 sm:p-1.5 rounded transition-colors"
-            :class="isPinned ? 'text-accent' : ''"
+            type="button"
+            class="sidebar-icon-btn"
+            :aria-pressed="isPinned"
             :title="isPinned ? t('sidebar.feedList.unpin') : t('sidebar.feedList.pin')"
             @click="handleTogglePin"
           >
-            <PhPushPinSlash v-if="isPinned" :size="18" class="sm:w-5 sm:h-5" />
-            <PhPushPin v-else :size="18" class="sm:w-5 sm:h-5" />
+            <PhPushPinSlash v-if="isPinned" :size="16" />
+            <PhPushPin v-else :size="16" />
           </button>
           <div
             ref="sortMenuRef"
@@ -688,13 +707,13 @@ function handleFilterDragEnd() {
           >
             <button
               type="button"
-              class="text-text-secondary hover:text-text-primary hover:bg-bg-tertiary p-1 sm:p-1.5 rounded transition-colors"
+              class="sidebar-icon-btn"
               :title="`${t('sidebar.order.sort')}: ${currentSidebarSortLabel}`"
               :aria-label="t('sidebar.order.sort')"
               :aria-expanded="showSortMenu"
               @click="toggleSidebarSortMenu"
             >
-              <PhSortAscending :size="18" class="sm:w-5 sm:h-5" />
+              <PhSortAscending :size="16" />
             </button>
             <Transition
               enter-active-class="transition duration-100 ease-out"
@@ -726,15 +745,24 @@ function handleFilterDragEnd() {
               </div>
             </Transition>
           </div>
-          <!-- Close Button -->
+          <!-- Collapse Button -->
           <button
-            class="text-text-secondary hover:text-text-primary hover:bg-bg-tertiary p-1 sm:p-1.5 rounded transition-colors"
-            :title="t('common.close')"
+            type="button"
+            class="sidebar-icon-btn"
+            :title="withShortcut(t('sidebar.activity.collapseFeedList'), 'toggleFeedList')"
+            :aria-label="t('sidebar.activity.collapseFeedList')"
             @click="handleClose"
           >
-            <PhX :size="18" class="sm:w-5 sm:h-5" />
+            <PhSidebarSimple :size="16" />
           </button>
         </div>
+      </div>
+
+      <div class="shrink-0 px-2 pb-2">
+        <SidebarViewSwitcher />
+      </div>
+      <div class="shrink-0 border-b border-line-subtle px-2 pb-2">
+        <SidebarSmartLists />
       </div>
 
       <!-- Drawer Content -->
@@ -742,8 +770,8 @@ function handleFilterDragEnd() {
         <!-- Feeds Drawer (for all filters including imageGallery) -->
         <template v-if="drawerType === 'feeds'">
           <!-- Search Box -->
-          <div class="shrink-0 border-b border-border bg-bg-primary">
-            <div class="list-search-row">
+          <div class="shrink-0 px-2 py-2">
+            <div class="list-search-row sidebar-search">
               <div class="relative min-w-0 flex-1">
                 <input
                   v-model="searchQuery"
@@ -782,8 +810,14 @@ function handleFilterDragEnd() {
 
           <!-- Categories List -->
           <div
-            class="categories-list sidebar-hover-scrollbar flex-1 overflow-y-auto overflow-x-hidden"
+            class="categories-list sidebar-hover-scrollbar flex-1 overflow-y-auto overflow-x-hidden px-1"
           >
+            <div v-if="isViewEmpty && !isDragging" class="sidebar-empty" role="status">
+              <p class="font-medium text-text-secondary">
+                {{ t('sidebar.view.emptyTitle', { view: viewTitle }) }}
+              </p>
+              <p class="mt-1 text-xs text-text-tertiary">{{ t('sidebar.view.emptyHint') }}</p>
+            </div>
             <SidebarCategory
               v-for="[name, data] in categoryEntries(filteredTree.tree)"
               :key="name"
@@ -926,6 +960,8 @@ function handleFilterDragEnd() {
           </div>
         </template>
       </div>
+
+      <SidebarFooter />
     </div>
   </Transition>
 
@@ -976,6 +1012,67 @@ function handleFilterDragEnd() {
 </template>
 
 <style scoped>
+.sidebar-header {
+  display: flex;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem 0.375rem 0.875rem;
+}
+
+.sidebar-header__title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(0.9375rem * var(--ui-font-scale, 1));
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sidebar-icon-btn {
+  display: flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.sidebar-icon-btn:hover {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-icon-btn[aria-pressed='true'] {
+  color: var(--accent-color);
+}
+
+.sidebar-search {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-hover);
+}
+
+.sidebar-search .list-search-input {
+  background-color: transparent;
+}
+
+.sidebar-empty {
+  margin: 1rem 0.75rem;
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  font-size: calc(0.8125rem * var(--ui-font-scale, 1));
+  text-align: center;
+}
+
 .feed-drawer-floating {
   border-radius: 0 var(--overlay-dialog-radius) var(--overlay-dialog-radius) 0;
 }

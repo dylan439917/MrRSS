@@ -96,12 +96,13 @@ async function waitFor(fn, label, timeout = 30000) {
   }
 }
 
+// [screenshot name, feed title, fixture path]
 const feeds = [
-  ['articles', 'Fixture Blog'],
-  ['social', 'Fixture Social'],
-  ['pictures', 'Fixture Pictures'],
-  ['videos', 'Fixture Videos'],
-  ['podcast', 'Fixture Podcast'],
+  ['articles', 'Fixture Blog', 'articles.xml'],
+  ['social', 'Fixture Social', 'twitter/user/sample_user.xml'],
+  ['pictures', 'Fixture Pictures', 'pictures.xml'],
+  ['videos', 'Fixture Videos', 'feeds/videos.xml'],
+  ['podcast', 'Fixture Podcast', 'podcast/feed.xml'],
 ];
 
 try {
@@ -112,12 +113,12 @@ try {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ update_check_enabled: 'false' }),
   });
-  for (const [name] of feeds) {
+  for (const [name, , path] of feeds) {
     await fetch(base + '/api/feeds/add', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        url: `${fixtureBase}/${name}.xml`,
+        url: `${fixtureBase}/${path}`,
         category: name,
         is_image_mode: name === 'pictures',
       }),
@@ -171,6 +172,24 @@ try {
         await page.keyboard.press('Escape');
       }
     }
+    // Views and sidebar states. Keys are the default shortcuts; on builds
+    // without views they leave the screen unchanged.
+    const press = async (key, wait = 900) => {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(wait);
+    };
+    await press('1');
+    await press(']', 300);
+    await press(']');
+    await shot('view-social');
+    await press(']');
+    await shot('view-pictures');
+    await press('[', 300);
+    await press('[', 300);
+    await press('[');
+    await press('b');
+    await shot('sidebar-collapsed');
+    await press('b');
     await page.keyboard.press(',');
     await page.waitForTimeout(800);
     await shot('settings');

@@ -27,6 +27,8 @@ export interface KeyboardShortcuts {
   goToUnread: string;
   goToFavorites: string;
   goToReadLater: string;
+  nextView: string;
+  previousView: string;
 }
 
 export const defaultShortcuts: Readonly<KeyboardShortcuts> = {
@@ -55,6 +57,8 @@ export const defaultShortcuts: Readonly<KeyboardShortcuts> = {
   goToUnread: '2',
   goToFavorites: '3',
   goToReadLater: '4',
+  nextView: ']',
+  previousView: '[',
   toggleTicker: 'Shift+t',
 };
 

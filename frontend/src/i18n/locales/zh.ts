@@ -1694,6 +1694,21 @@ const zh: TranslationMessages = {
     },
   },
   sidebar: {
+    view: {
+      label: '视图',
+      all: '全部',
+      articles: '文章',
+      social: '社交',
+      pictures: '图片',
+      videos: '视频',
+      audio: '音频',
+      next: '下一个视图',
+      previous: '上一个视图',
+      unreadCount: '{count} 条未读',
+      emptyTitle: '还没有{view}类订阅',
+      emptyHint: '订阅会根据地址自动归入视图。开启“图片模式”的订阅显示在“图片”中。',
+    },
+    smartLists: '智能列表',
     categoryActions: {
       collapse: '折叠分类',
       expand: '展开分类',

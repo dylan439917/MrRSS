@@ -360,6 +360,12 @@ export function useKeyboardShortcuts(callbacks: KeyboardShortcutCallbacks) {
       case 'goToReadLater':
         store.setFilter('readLater');
         break;
+      case 'nextView':
+        store.cycleView(1);
+        break;
+      case 'previousView':
+        store.cycleView(-1);
+        break;
     }
   }
 

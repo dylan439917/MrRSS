@@ -265,7 +265,7 @@ onUnmounted(() => {
       </span>
       <button
         type="button"
-        class="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-bg-tertiary hover:text-text-primary"
+        class="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
         :title="t(isOpen ? 'sidebar.categoryActions.collapse' : 'sidebar.categoryActions.expand')"
         :aria-label="
           t(isOpen ? 'sidebar.categoryActions.collapse' : 'sidebar.categoryActions.expand')
@@ -380,8 +380,18 @@ onUnmounted(() => {
 <style scoped>
 @reference "../../style.css";
 .category-header {
-  @apply px-2 sm:px-3 py-1.5 sm:py-2 cursor-pointer font-semibold text-xs sm:text-sm text-text-secondary flex items-center justify-between hover:bg-bg-tertiary hover:text-text-primary transition-colors;
-  @apply sticky z-10 bg-bg-secondary;
+  @apply px-2 sm:px-3 py-1.5 sm:py-2 cursor-pointer font-semibold text-xs sm:text-sm text-text-secondary flex items-center justify-between hover:text-text-primary transition-colors;
+  @apply sticky z-10;
+  /* Sticky headers stay opaque so rows scrolling underneath never show through. */
+  background-color: var(--surface-sidebar);
+  border-radius: var(--radius-md);
+}
+
+.category-header:hover {
+  background-color: color-mix(in srgb, var(--surface-sidebar), var(--text-primary) 5%);
+}
+
+.category-header {
   top: -0.375rem; /* matches container's p-1.5 */
   margin-left: -0.375rem;
   margin-right: -0.375rem;
@@ -476,7 +486,9 @@ onUnmounted(() => {
 }
 
 .category-header.active {
-  @apply bg-bg-tertiary text-accent;
+  @apply text-accent;
+  /* Opaque mix of the selection tint: the header is sticky. */
+  background-color: color-mix(in srgb, var(--surface-sidebar), var(--accent-color) 12%);
 }
 
 /* Container drag-over styling */
@@ -535,16 +547,8 @@ onUnmounted(() => {
 
 .unread-badge {
   @apply text-[9px] sm:text-[10px] font-medium rounded-full min-w-[14px] sm:min-w-[16px] h-[14px] sm:h-[16px] px-0.5 sm:px-1 flex items-center justify-center;
-  background-color: rgba(120, 120, 120, 0.15);
-  color: #666666;
-}
-</style>
-
-<style>
-@reference "../../style.css";
-.dark-mode .unread-badge {
-  /* This style will be applied to child components, so it can not use scoped */
-  background-color: rgba(100, 100, 100, 0.4) !important;
-  color: #d0d0d0 !important;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--surface-active);
+  color: var(--text-secondary);
 }
 </style>

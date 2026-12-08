@@ -1,7 +1,7 @@
 // Generates deterministic offline feeds for visual regression screenshots.
 // Usage: node test/visual/fixtures.mjs <outDir> <baseURL>
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const [outDir, base = 'http://127.0.0.1:8765'] = process.argv.slice(2);
 if (!outDir) {
@@ -68,7 +68,8 @@ const feeds = {
       );
     })
   ),
-  'social.xml': rss(
+  // Paths follow real-world conventions so MrRSS sorts each feed into its view.
+  'twitter/user/sample_user.xml': rss(
     'Fixture Social',
     Array.from({ length: 12 }, (_, k) => {
       const body =
@@ -89,7 +90,7 @@ const feeds = {
         `<description>${esc(img(k))}</description><enclosure url="${base}/img/p${k}.svg" type="image/svg+xml" length="1"/></item>`
     )
   ),
-  'podcast.xml': rss(
+  'podcast/feed.xml': rss(
     'Fixture Podcast',
     Array.from(
       { length: 6 },
@@ -101,7 +102,7 @@ const feeds = {
     ),
     'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"'
   ),
-  'videos.xml': rss(
+  'feeds/videos.xml': rss(
     'Fixture Videos',
     Array.from(
       { length: 6 },
@@ -115,5 +116,8 @@ const feeds = {
   ),
 };
 
-for (const [name, xml] of Object.entries(feeds)) writeFileSync(join(outDir, name), xml);
+for (const [name, xml] of Object.entries(feeds)) {
+  mkdirSync(dirname(join(outDir, name)), { recursive: true });
+  writeFileSync(join(outDir, name), xml);
+}
 console.log(`fixtures written to ${outDir}`);

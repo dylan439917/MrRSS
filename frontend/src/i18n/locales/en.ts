@@ -1749,6 +1749,22 @@ const en: TranslationMessages = {
     },
   },
   sidebar: {
+    view: {
+      label: 'Views',
+      all: 'All',
+      articles: 'Articles',
+      social: 'Social',
+      pictures: 'Pictures',
+      videos: 'Videos',
+      audio: 'Audio',
+      next: 'Next view',
+      previous: 'Previous view',
+      unreadCount: '{count} unread',
+      emptyTitle: 'No {view} subscriptions yet',
+      emptyHint:
+        'Feeds are sorted into views by their address. Pictures shows feeds with Image mode turned on.',
+    },
+    smartLists: 'Smart lists',
     categoryActions: {
       collapse: 'Collapse category',
       expand: 'Expand category',

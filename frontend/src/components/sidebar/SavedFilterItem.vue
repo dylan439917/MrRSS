@@ -66,8 +66,8 @@ function handleDelete(event: Event) {
     :class="[
       'cursor-pointer select-none rounded-md transition-all duration-200 border border-transparent flex items-center justify-between gap-1.5 sm:gap-2.5',
       isActive
-        ? 'bg-bg-tertiary hover:bg-bg-tertiary text-accent font-medium'
-        : 'bg-transparent hover:bg-bg-tertiary',
+        ? 'bg-surface-selected text-accent font-medium'
+        : 'bg-transparent hover:bg-surface-hover',
       props.compactMode ? 'px-1 sm:px-1.5 py-0.5 sm:py-1' : 'px-2 sm:px-3 py-1.5 sm:py-2 mx-1',
       isDragging ? 'opacity-50' : '',
     ]"
