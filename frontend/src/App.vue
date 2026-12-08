@@ -2,6 +2,7 @@
 import { getAutoRefreshInterval, useAppStore } from './stores/app';
 import { useI18n } from 'vue-i18n';
 import Sidebar from './components/sidebar/Sidebar.vue';
+import MiniPlayer from './components/player/MiniPlayer.vue';
 import ArticleList from './components/article/ArticleList.vue';
 import ArticleDetail from './components/article/ArticleDetail.vue';
 import ImageGalleryView from './components/article/imageGallery/index.vue';
@@ -409,13 +410,13 @@ function onFeedUpdated(): void {
       v-else
       ref="readerPanes"
       class="reader-panes"
-      :class="{ 'table-mode': isTableMode && !store.isSocialTimeline && !store.isVideoGrid }"
+      :class="{ 'table-mode': isTableMode && !store.isWideLayout }"
       :style="{ '--table-list-height': tableSplit.split.value + '%' }"
     >
       <ArticleList :is-sidebar-open="isSidebarOpen" @toggle-sidebar="toggleSidebar" />
 
       <!-- Card mode and the social timeline open articles in a modal -->
-      <template v-if="!isCardMode && !store.isSocialTimeline && !store.isVideoGrid">
+      <template v-if="!isCardMode && !store.isWideLayout">
         <div
           v-if="isTableMode"
           class="table-resizer hidden md:block focus-visible:outline-2 focus-visible:outline-accent"
@@ -446,6 +447,8 @@ function onFeedUpdated(): void {
       popup
       class="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] overflow-y-auto"
     />
+    <!-- App-wide audio player; stays while moving between articles and views -->
+    <MiniPlayer />
     <AddFeedModal v-if="showAddFeed" @close="showAddFeed = false" @added="onFeedAdded" />
     <EditFeedModal
       v-if="showEditFeed && feedToEdit"

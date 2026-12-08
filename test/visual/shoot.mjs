@@ -53,7 +53,7 @@ await new Promise((resolve, reject) => {
   p.on('exit', (c) => (c === 0 ? resolve() : reject(new Error('fixture generation failed'))));
 });
 
-const types = { '.xml': 'application/rss+xml', '.svg': 'image/svg+xml' };
+const types = { '.xml': 'application/rss+xml', '.svg': 'image/svg+xml', '.wav': 'audio/wav' };
 const fixtureServer = createServer((req, res) => {
   const file = join(fixtures, decodeURIComponent(new URL(req.url, fixtureBase).pathname));
   if (!file.startsWith(fixtures) || !existsSync(file)) {
@@ -213,6 +213,28 @@ try {
       await page.waitForTimeout(1500);
       await shot('video-modal');
       await press('Escape', 600);
+    }
+    await press(']');
+    await shot('view-audio');
+    // Playing an episode opens the mini player, which stays across views.
+    const playButton = page.locator('.episode__play').first();
+    if (await playButton.count()) {
+      await playButton.click();
+      await page.waitForTimeout(1200);
+      await page
+        .locator('.mini-player')
+        .first()
+        .waitFor({ timeout: 3000 })
+        .catch(() => {});
+      // The one-second sample ends on its own, so the clock is the same every run.
+      await page.waitForTimeout(2000);
+      await shot('audio-mini-player');
+      await press('[', 600);
+      await shot('mini-player-other-view');
+      await page.evaluate(() => document.querySelector('.mini-player__close')?.click());
+      await page.waitForTimeout(400);
+    } else {
+      await press('[', 300);
     }
     await press('[', 300);
     await press('[', 300);

@@ -1509,6 +1509,8 @@ onBeforeUnmount(() => {
               <AudioPlayer
                 v-if="article.audio_url"
                 :audio-url="article.audio_url"
+                :article-id="article.id"
+                :duration="article.duration"
                 :article-title="article.title"
                 :cover-url="audioCoverUrl"
                 :source-title="article.feed_title || store.feedMap.get(article.feed_id)?.title"

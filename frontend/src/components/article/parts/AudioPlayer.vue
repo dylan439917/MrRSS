@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import {
   PhMusicNotes,
   PhSpeakerHigh,
@@ -12,244 +12,87 @@ import {
   PhHeadphones,
 } from '@phosphor-icons/vue';
 import { useI18n } from 'vue-i18n';
+import { usePlayerStore, type PlayerEpisode } from '@/stores/player';
 
 interface Props {
   audioUrl: string;
   articleTitle: string;
   coverUrl?: string;
   sourceTitle?: string;
+  /** Article the audio belongs to; keys the saved listening progress. */
+  articleId?: number;
+  /** Length in seconds stated by the feed. */
+  duration?: number;
 }
 
 const props = defineProps<Props>();
 
 const { t } = useI18n();
+const player = usePlayerStore();
 const coverFailed = ref(false);
 const sourceMark = computed(() => Array.from(props.sourceTitle?.trim() || '')[0]);
 watch(
   () => props.coverUrl,
-  () => { coverFailed.value = false; }
+  () => {
+    coverFailed.value = false;
+  }
 );
 
-const audioRef = ref<HTMLAudioElement | null>(null);
-const isPlaying = ref(false);
-const currentTime = ref(0);
-const duration = ref(0);
-const buffered = ref(0); // Buffered progress
-const isLoading = ref(false); // Loading state
-const hasLoadedMetadata = ref(false); // Metadata loaded state
+// This control drives the app-wide player; it shows live state only while its
+// episode is the one loaded there, and saved progress otherwise.
+const isCurrent = computed(() => player.isCurrent(props.audioUrl, props.articleId));
+const saved = computed(() =>
+  props.articleId !== undefined ? player.progressFor(props.articleId) : undefined
+);
+const isPlaying = computed(() => isCurrent.value && player.isPlaying);
+const isLoading = computed(() => isCurrent.value && player.isLoading);
+const duration = computed(() =>
+  isCurrent.value && player.duration
+    ? player.duration
+    : props.duration || saved.value?.duration || 0
+);
+const currentTime = computed(() =>
+  isCurrent.value ? player.currentTime : saved.value && !saved.value.done ? saved.value.position : 0
+);
+const buffered = computed(() => (isCurrent.value ? player.buffered : 0));
+const playbackSpeed = computed(() => player.rate);
+const volume = computed(() => player.volume);
 
-// Local audio controls (not global settings)
-const playbackSpeed = ref(1.0);
-const volume = ref(1.0);
-
-// Load metadata on mount to display duration immediately
-onMounted(() => {
-  if (audioRef.value) {
-    // Load metadata to get duration without starting playback
-    audioRef.value.load();
-  }
-});
-
-// Speed options
-const speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-const currentSpeedIndex = ref(2); // Default to 1.0 (index 2)
-
-// Show loading state
-let loadingTimeout: number | null = null;
-function showLoading() {
-  if (loadingTimeout !== null) {
-    clearTimeout(loadingTimeout);
-  }
-  // Show loading after a short delay to avoid flickering
-  loadingTimeout = window.setTimeout(() => {
-    isLoading.value = true;
-  }, 200);
+function episode(): PlayerEpisode {
+  return {
+    articleId: props.articleId ?? -1,
+    audioUrl: props.audioUrl,
+    title: props.articleTitle,
+    showTitle: props.sourceTitle,
+    coverUrl: props.coverUrl,
+    duration: props.duration,
+  };
 }
 
-function hideLoading() {
-  if (loadingTimeout !== null) {
-    clearTimeout(loadingTimeout);
-    loadingTimeout = null;
-  }
-  isLoading.value = false;
+async function start(startAt?: number) {
+  const ok = await player.play(episode(), startAt === undefined ? {} : { startAt });
+  if (!ok) window.showToast(t('article.audioPlayer.audioPlaybackError'), 'error');
 }
 
-// Format time in MM:SS format
+// Format time in M:SS or H:MM:SS
 function formatTime(seconds: number): string {
-  if (!isFinite(seconds)) return '0:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
+  if (!isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return hours > 0 ? `${hours}:${pad(mins)}:${pad(secs)}` : `${mins}:${pad(secs)}`;
 }
 
-// Toggle play/pause
 async function togglePlay() {
-  if (!audioRef.value) return;
-
-  if (isPlaying.value) {
-    audioRef.value.pause();
-  } else {
-    // Show loading state immediately when trying to play
-    showLoading();
-    try {
-      await audioRef.value.play();
-    } catch (err) {
-      console.error('[AudioPlayer] Failed to play audio:', err);
-      hideLoading();
-      window.showToast(t('article.audioPlayer.audioPlaybackError'), 'error');
-    }
-  }
+  if (isCurrent.value) await player.toggle();
+  else await start();
 }
-
-// Handle audio events
-function onPlay() {
-  isPlaying.value = true;
-  // Don't hide loading immediately, wait for actual audio playback
-}
-
-function onPause() {
-  isPlaying.value = false;
-  hideLoading();
-}
-
-function onTimeUpdate() {
-  if (!audioRef.value) return;
-  currentTime.value = audioRef.value.currentTime;
-  updateBufferedProgress();
-  // Hide loading when we're actually playing and making progress
-  if (isLoading.value && isPlaying.value && currentTime.value > 0) {
-    hideLoading();
-  }
-}
-
-function onLoadedMetadata() {
-  if (!audioRef.value) return;
-  duration.value = audioRef.value.duration;
-  hasLoadedMetadata.value = true;
-  updateBufferedProgress();
-}
-
-function onEnded() {
-  isPlaying.value = false;
-  currentTime.value = 0;
-  hideLoading();
-}
-
-function onWaiting() {
-  // Browser is buffering data, show loading if we're playing
-  if (isPlaying.value) {
-    showLoading();
-  }
-}
-
-function onCanPlay() {
-  // Audio has enough data to start playing
-  hasLoadedMetadata.value = true;
-  // Always hide loading when audio can play
-  // This ensures loading state is cleared once data is ready
-  hideLoading();
-}
-
-// Handle when audio actually starts playing (fired when playback resumes)
-function onPlaying() {
-  hideLoading();
-}
-
-// Handle seeking start
-function onSeeking() {
-  // When user seeks, check if we need to show loading
-  // Only show loading if we're currently playing
-  if (audioRef.value && isPlaying.value) {
-    const currentTime = audioRef.value.currentTime;
-    const buffered = audioRef.value.buffered;
-    let isBuffered = false;
-
-    if (buffered.length > 0) {
-      for (let i = 0; i < buffered.length; i++) {
-        const start = buffered.start(i);
-        const end = buffered.end(i);
-        if (currentTime >= start && currentTime <= end) {
-          isBuffered = true;
-          break;
-        }
-      }
-    }
-
-    if (!isBuffered) {
-      showLoading();
-    }
-  }
-}
-
-// Handle seek complete
-function onSeeked() {
-  // Seek is complete, hide loading if we're not playing
-  // The canplay event will hide it when ready to play
-  updateBufferedProgress();
-  if (!isPlaying.value) {
-    hideLoading();
-  }
-}
-
-// Update buffered progress
-function updateBufferedProgress() {
-  if (!audioRef.value || !duration.value) {
-    buffered.value = 0;
-    return;
-  }
-
-  try {
-    const audioBuffered = audioRef.value.buffered;
-    if (audioBuffered && audioBuffered.length > 0) {
-      const bufferedEnd = audioBuffered.end(audioBuffered.length - 1);
-      buffered.value = (bufferedEnd / duration.value) * 100;
-    } else {
-      buffered.value = 0;
-    }
-  } catch {
-    // If accessing buffered fails, just set to 0
-    buffered.value = 0;
-  }
-}
-
-// Watch for time updates to update buffer
-watch(currentTime, () => {
-  updateBufferedProgress();
-});
 
 // Handle dragging on progress bar
-const isDragging = ref(false);
 let progressBarRect: DOMRect | null = null;
 
-function onProgressMouseDown(event: MouseEvent) {
-  if (!audioRef.value) return;
-  const progressBar = event.currentTarget as HTMLElement;
-  isDragging.value = true;
-  progressBarRect = progressBar.getBoundingClientRect();
-
-  // Seek to initial position
-  const newTime = calculateSeekPosition(event);
-  seekToTime(newTime);
-
-  const handleMouseMove = (e: MouseEvent) => {
-    if (isDragging.value && progressBarRect) {
-      const seekTime = calculateSeekPosition(e);
-      seekToTime(seekTime);
-    }
-  };
-
-  const handleMouseUp = () => {
-    isDragging.value = false;
-    progressBarRect = null;
-    document.removeEventListener('mousemove', handleMouseMove);
-    document.removeEventListener('mouseup', handleMouseUp);
-  };
-
-  document.addEventListener('mousemove', handleMouseMove);
-  document.addEventListener('mouseup', handleMouseUp);
-}
-
-// Calculate seek time from mouse event
 function calculateSeekPosition(event: MouseEvent): number {
   if (!progressBarRect || !duration.value) return 0;
   const clickX = event.clientX - progressBarRect.left;
@@ -257,66 +100,57 @@ function calculateSeekPosition(event: MouseEvent): number {
   return percentage * duration.value;
 }
 
-// Seek to specific time and handle loading state
-function seekToTime(newTime: number) {
-  if (!audioRef.value) return;
-
-  // Show loading state if seeking to unbuffered region
-  const buffered = audioRef.value.buffered;
-  let isBuffered = false;
-  if (buffered.length > 0) {
-    for (let i = 0; i < buffered.length; i++) {
-      const start = buffered.start(i);
-      const end = buffered.end(i);
-      if (newTime >= start && newTime <= end) {
-        isBuffered = true;
-        break;
-      }
-    }
+async function onProgressMouseDown(event: MouseEvent) {
+  const progressBar = event.currentTarget as HTMLElement;
+  progressBarRect = progressBar.getBoundingClientRect();
+  const target = calculateSeekPosition(event);
+  if (!isCurrent.value) {
+    // Seeking an episode that is not loaded starts it at that point.
+    await start(target);
+    return;
   }
+  player.seek(target);
 
-  // If seeking to unbuffered region, show loading state
-  if (!isBuffered && isPlaying.value) {
-    showLoading();
-  }
-
-  audioRef.value.currentTime = newTime;
+  const handleMouseMove = (e: MouseEvent) => {
+    if (progressBarRect) player.seek(calculateSeekPosition(e));
+  };
+  const handleMouseUp = () => {
+    progressBarRect = null;
+    document.removeEventListener('mousemove', handleMouseMove);
+    document.removeEventListener('mouseup', handleMouseUp);
+  };
+  document.addEventListener('mousemove', handleMouseMove);
+  document.addEventListener('mouseup', handleMouseUp);
 }
 
-// Computed progress percentage
+function onProgressKeydown(event: KeyboardEvent) {
+  const step = event.key === 'ArrowLeft' ? -5 : event.key === 'ArrowRight' ? 5 : 0;
+  if (!step || !isCurrent.value) return;
+  event.preventDefault();
+  player.skip(step);
+}
+
 const progressPercentage = computed(() => {
   if (!duration.value) return 0;
-  return (currentTime.value / duration.value) * 100;
+  return Math.min(100, (currentTime.value / duration.value) * 100);
 });
 
-// Change playback speed
 function cycleSpeed() {
-  currentSpeedIndex.value = (currentSpeedIndex.value + 1) % speedOptions.length;
-  playbackSpeed.value = speedOptions[currentSpeedIndex.value];
-  if (audioRef.value) {
-    audioRef.value.playbackRate = playbackSpeed.value;
-  }
+  player.cycleRate();
 }
 
-// Change volume
 function onVolumeChange(event: Event) {
-  const target = event.target as HTMLInputElement;
-  volume.value = parseFloat(target.value);
-  if (audioRef.value) {
-    audioRef.value.volume = volume.value;
-  }
+  player.setVolume(parseFloat((event.target as HTMLInputElement).value));
 }
 
-// Skip backward 10 seconds
-function skipBackward() {
-  if (!audioRef.value) return;
-  audioRef.value.currentTime = Math.max(0, audioRef.value.currentTime - 10);
+async function skipBackward() {
+  if (!isCurrent.value) await start(Math.max(0, currentTime.value - 10));
+  else player.skip(-10);
 }
 
-// Skip forward 10 seconds
-function skipForward() {
-  if (!audioRef.value) return;
-  audioRef.value.currentTime = Math.min(duration.value, audioRef.value.currentTime + 10);
+async function skipForward() {
+  if (!isCurrent.value) await start(currentTime.value + 10);
+  else player.skip(10);
 }
 
 // Extract filename from audio URL
@@ -325,13 +159,11 @@ const downloadFilename = computed(() => {
     const url = new URL(props.audioUrl);
     const pathname = url.pathname;
     const filename = pathname.substring(pathname.lastIndexOf('/') + 1);
-    // If filename has no extension or is empty, use article title with .mp3
     if (!filename || !filename.includes('.')) {
       return `${props.articleTitle}.mp3`;
     }
     return filename;
   } catch {
-    // Fallback if URL parsing fails
     return `${props.articleTitle}.mp3`;
   }
 });
@@ -343,24 +175,6 @@ const downloadFilename = computed(() => {
     @keydown.enter.stop
     @keydown.space.stop
   >
-    <audio
-      ref="audioRef"
-      :src="audioUrl"
-      preload="metadata"
-      hidden
-      @play="onPlay"
-      @pause="onPause"
-      @playing="onPlaying"
-      @seeking="onSeeking"
-      @seeked="onSeeked"
-      @timeupdate="onTimeUpdate"
-      @loadedmetadata="onLoadedMetadata"
-      @ended="onEnded"
-      @waiting="onWaiting"
-      @canplay="onCanPlay"
-      @progress="updateBufferedProgress"
-    />
-
     <div class="audio-cover relative grid aspect-square min-w-0 place-items-center overflow-hidden rounded bg-accent/10 text-accent" aria-hidden="true">
       <div v-if="sourceMark" class="grid w-full min-w-0 justify-items-center gap-0.5 px-1.5 text-center">
         <span class="audio-source-mark font-semibold leading-none">{{ sourceMark }}</span>
@@ -397,7 +211,18 @@ const downloadFilename = computed(() => {
       </div>
 
       <div class="audio-timeline min-w-0">
-        <div class="relative flex h-4 cursor-pointer items-center" @mousedown="onProgressMouseDown">
+        <div
+          class="relative flex h-4 cursor-pointer items-center"
+          role="slider"
+          tabindex="0"
+          :aria-label="t('article.audioPlayer.seek')"
+          :aria-valuemin="0"
+          :aria-valuemax="Math.round(duration)"
+          :aria-valuenow="Math.round(currentTime)"
+          :aria-valuetext="`${formatTime(currentTime)} / ${formatTime(duration)}`"
+          @mousedown="onProgressMouseDown"
+          @keydown="onProgressKeydown"
+        >
           <div class="relative h-1 w-full rounded-full bg-border">
             <!-- Buffered progress -->
             <div

@@ -2,6 +2,19 @@ import type { TranslationMessages } from '../types';
 
 const en: TranslationMessages = {
   article: {
+    podcast: {
+      play: 'Play episode',
+      pause: 'Pause',
+      resume: 'Resume',
+      played: 'Played',
+      remaining: '{time} left',
+      nowPlaying: 'Now playing',
+      closePlayer: 'Close player',
+      skipBack: 'Back 15 seconds',
+      skipForward: 'Forward 30 seconds',
+      openEpisode: 'Open episode',
+      speed: 'Playback speed',
+    },
     video: {
       noThumbnail: 'No preview image',
     },
@@ -131,6 +144,7 @@ const en: TranslationMessages = {
       viewOriginal: 'View Original',
     },
     audioPlayer: {
+      seek: 'Playback position',
       audioPlaybackError:
         'Failed to play audio. The file may be unavailable or in an unsupported format.',
       pause: 'Pause',

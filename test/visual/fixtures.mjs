@@ -108,7 +108,7 @@ const feeds = {
       (_, k) =>
         `<item><title>Episode ${k}: talking about feeds</title><link>${base}/e/${k}</link><guid>e${k}</guid>` +
         `<pubDate>${date(k * 24, 3)}</pubDate><description>Show notes for episode ${k}. ${lorem}</description>` +
-        `<enclosure url="${base}/audio/e${k}.mp3" type="audio/mpeg" length="1000"/>` +
+        `<enclosure url="${base}/audio/silence.wav" type="audio/wav" length="16044"/>` +
         `<itunes:duration>00:42:${String(k).padStart(2, '0')}</itunes:duration><itunes:image href="${base}/img/p${k}.svg"/></item>`
     ),
     'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"'
@@ -127,6 +127,27 @@ const feeds = {
     'xmlns:media="http://search.yahoo.com/mrss/"'
   ),
 };
+
+// One second of silence (8 kHz, 16-bit mono WAV) so the podcast episodes play.
+{
+  const rate = 8000;
+  const data = Buffer.alloc(rate * 2);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(data.length, 40);
+  mkdirSync(join(outDir, 'audio'), { recursive: true });
+  writeFileSync(join(outDir, 'audio', 'silence.wav'), Buffer.concat([header, data]));
+}
 
 for (const [name, xml] of Object.entries(feeds)) {
   mkdirSync(dirname(join(outDir, name)), { recursive: true });

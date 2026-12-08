@@ -31,6 +31,8 @@ import { formatCalendarDate } from '@/utils/date';
 import ArticleItem from './ArticleItem.vue';
 import SocialPostItem from './SocialPostItem.vue';
 import VideoCardItem from './VideoCardItem.vue';
+import PodcastEpisodeItem from './PodcastEpisodeItem.vue';
+import { usePlayerStore } from '@/stores/player';
 import ImageViewer from '../common/ImageViewer.vue';
 import ArticleCardItem from './ArticleCardItem.vue';
 import ArticleTableRow from './ArticleTableRow.vue';
@@ -99,6 +101,9 @@ const isTableMode = computed(() => layoutMode.value === 'table');
 const isSocialTimeline = computed(() => store.isSocialTimeline);
 // The Videos view shows a grid of video cards.
 const isVideoGrid = computed(() => store.isVideoGrid);
+// The Audio view lists episodes that play in the app-wide player.
+const isPodcastList = computed(() => store.isPodcastList);
+const player = usePlayerStore();
 const tableColumns = computed(() => parseArticleTableColumns(settings.value.article_table_columns));
 
 async function scrollPendingFeedArticleIntoView(): Promise<void> {
@@ -241,6 +246,41 @@ function handleSocialAction(article: Article, action: string): void {
     await store.fetchUnreadCounts();
     await store.fetchFilterCounts();
   });
+}
+
+/** Plays an episode in the app-wide player and marks it as read. */
+async function playEpisode(article: Article): Promise<void> {
+  if (!article.audio_url) return;
+  const feed = store.feedMap.get(article.feed_id);
+  const ok = await player.play({
+    articleId: article.id,
+    audioUrl: article.audio_url,
+    title: article.title,
+    showTitle: article.feed_title || feed?.title,
+    coverUrl: article.image_url || feed?.image_url,
+    duration: article.duration,
+  });
+  if (!ok) {
+    window.showToast(t('article.audioPlayer.audioPlaybackError'), 'error');
+    return;
+  }
+  if (!article.is_read) handleSocialAction(article, 'toggleRead');
+}
+
+/** Opens the episode shown in the mini player, loading it when not listed. */
+async function onOpenPodcastEpisode(event: Event): Promise<void> {
+  const articleId = (event as CustomEvent<{ articleId: number }>).detail?.articleId;
+  if (!articleId) return;
+  let article = store.articles.find((item) => item.id === articleId);
+  if (!article) {
+    try {
+      const res = await fetch(`/api/articles?id=${articleId}`);
+      if (res.ok) article = ((await res.json()) as Article[])[0];
+    } catch (e) {
+      console.error('Error loading episode:', e);
+    }
+  }
+  if (article) void openCardModal(article);
 }
 
 function handleArticleContextMenu(event: MouseEvent, article: Article): void {
@@ -445,11 +485,19 @@ const {
   enabled: computed(
     () =>
       !isVideoGrid.value &&
-      (isSocialTimeline.value || (!isCardMode.value && !isTableMode.value)) &&
+      (isSocialTimeline.value ||
+        isPodcastList.value ||
+        (!isCardMode.value && !isTableMode.value)) &&
       resultGroupBy.value === 'none'
   ),
   layoutKey: computed(() =>
-    isSocialTimeline.value ? 'social' : isVideoGrid.value ? 'videos' : layoutMode.value
+    isSocialTimeline.value
+      ? 'social'
+      : isVideoGrid.value
+        ? 'videos'
+        : isPodcastList.value
+          ? 'audio'
+          : layoutMode.value
   ),
 });
 const groupStarts = computed(() =>
@@ -685,6 +733,8 @@ onMounted(async () => {
   window.addEventListener('settings-loaded', onSettingsLoaded as EventListener);
   // Listen for refresh articles events
   window.addEventListener('refresh-articles', onRefreshArticles);
+  // The mini player asks to open its episode
+  window.addEventListener('open-podcast-episode', onOpenPodcastEpisode);
   // Listen for toggle filter events (from keyboard shortcut)
   window.addEventListener('toggle-filter', onToggleFilter);
   // Listen for mark-all-read events (from keyboard shortcut)
@@ -805,6 +855,7 @@ watch(
 
 onBeforeUnmount(() => {
   store.setArticleNavigationContext(null);
+  window.removeEventListener('open-podcast-episode', onOpenPodcastEpisode);
   cleanupTranslation();
   // Clear scroll throttle timer
   if (scrollThrottleTimer) {
@@ -967,7 +1018,7 @@ function selectArticle(article: Article, event: MouseEvent): void {
   }
 
   // Card mode and the social timeline have no reading pane: open in a modal
-  if (isCardMode.value || isSocialTimeline.value || isVideoGrid.value) {
+  if (isCardMode.value || store.isWideLayout) {
     openCardModal(article);
     return;
   }
@@ -1376,9 +1427,9 @@ async function reloadArticleOrder(): Promise<void> {
     :class="[
       'article-list flex flex-col w-full border-r border-border bg-bg-primary shrink-0 h-full',
       {
-        'card-mode': isCardMode && !isSocialTimeline && !isVideoGrid,
-        'table-mode': isTableMode && !isSocialTimeline && !isVideoGrid,
-        'social-mode': isSocialTimeline || isVideoGrid,
+        'card-mode': isCardMode && !store.isWideLayout,
+        'table-mode': isTableMode && !store.isWideLayout,
+        'social-mode': store.isWideLayout,
       },
     ]"
   >
@@ -1726,6 +1777,34 @@ async function reloadArticleOrder(): Promise<void> {
           </template>
         </div>
 
+        <!-- Audio view: episodes with play controls -->
+        <div
+          v-else-if="isPodcastList"
+          class="podcast-list"
+          role="feed"
+          :aria-label="articleListTitle"
+          :aria-busy="store.isLoading"
+        >
+          <template v-for="article in windowItems" :key="article.id">
+            <h4 v-if="groupStarts.has(article.id)" class="social-timeline__group">
+              {{ groupLabel(article) }}
+            </h4>
+            <PodcastEpisodeItem
+              :article="article"
+              :is-active="
+                cardModalArticle?.id === article.id || store.currentArticleId === article.id
+              "
+              :selection-mode="selectionMode"
+              :selected="selectedArticleIds.has(article.id)"
+              @click="selectArticle(article, $event)"
+              @contextmenu="(e) => handleArticleContextMenu(e, article)"
+              @observe-element="(element) => observeListArticle(element, article.id)"
+              @action="(action) => handleSocialAction(article, action)"
+              @play="playEpisode(article)"
+            />
+          </template>
+        </div>
+
         <!-- Videos view: grid of video cards -->
         <div
           v-else-if="isVideoGrid"
@@ -1995,6 +2074,16 @@ async function reloadArticleOrder(): Promise<void> {
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);
+}
+
+.podcast-list {
+  width: 100%;
+  max-width: 48rem;
+  min-height: 100%;
+  margin-inline: auto;
+  /* Room for the mini player over the last episodes. */
+  padding-bottom: 6rem;
+  border-inline: 1px solid var(--line-subtle);
 }
 
 .video-grid {

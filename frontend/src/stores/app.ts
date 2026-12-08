@@ -361,6 +361,15 @@ export const useAppStore = defineStore('app', () => {
     () => currentView.value === 'videos' && currentFilter.value !== 'imageGallery'
   );
 
+  // The Audio view lists episodes with play controls.
+  const isPodcastList = computed(
+    () => currentView.value === 'audio' && currentFilter.value !== 'imageGallery'
+  );
+  // Layouts that fill the main area and open articles in a modal.
+  const isWideLayout = computed(
+    () => isSocialTimeline.value || isVideoGrid.value || isPodcastList.value
+  );
+
   // The Pictures view shows a masonry gallery. The gallery has no favorites
   // or read-later filter, so those lists stay in the regular layout.
   const isPicturesGallery = computed(
@@ -580,7 +589,7 @@ export const useAppStore = defineStore('app', () => {
     url += `&group_by=${articleGroupBy.value}`;
     // Cards show an excerpt and the timeline the whole post, both from the
     // feed's own description.
-    if (settingsRef.value.layout_mode === 'card' || isSocialTimeline.value || isVideoGrid.value)
+    if (settingsRef.value.layout_mode === 'card' || isWideLayout.value)
       url += '&include_original_summary=true';
     if (currentFilter.value) url += `&filter=${currentFilter.value}`;
     if (
@@ -1317,6 +1326,8 @@ export const useAppStore = defineStore('app', () => {
     feedMediaStats,
     isSocialTimeline,
     isVideoGrid,
+    isPodcastList,
+    isWideLayout,
     isPicturesGallery,
     galleryFeedIds,
     viewUnreadCounts,

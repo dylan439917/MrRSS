@@ -2,6 +2,19 @@ import type { TranslationMessages } from '../types';
 
 const zh: TranslationMessages = {
   article: {
+    podcast: {
+      play: '播放这一集',
+      pause: '暂停',
+      resume: '继续播放',
+      played: '已听完',
+      remaining: '剩余 {time}',
+      nowPlaying: '正在播放',
+      closePlayer: '关闭播放器',
+      skipBack: '后退 15 秒',
+      skipForward: '前进 30 秒',
+      openEpisode: '打开这一集',
+      speed: '播放速度',
+    },
     video: {
       noThumbnail: '没有预览图',
     },
@@ -124,6 +137,7 @@ const zh: TranslationMessages = {
       viewOriginal: '查看原文',
     },
     audioPlayer: {
+      seek: '播放进度',
       audioPlaybackError: '无法播放音频。文件可能不可用或格式不受支持。',
       pause: '暂停',
       play: '播放',
