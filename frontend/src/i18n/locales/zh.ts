@@ -234,6 +234,18 @@ const zh: TranslationMessages = {
     },
     list: {
       loadingArticles: '正在加载文章…',
+      loadFailed: '文章加载失败',
+      loadFailedHint: '请检查网络连接后重试。（{error}）',
+      loadMoreFailed: '更多文章加载失败',
+      retry: '重试',
+      noFeeds: '还没有订阅',
+      noFeedsHint: '添加 RSS 订阅源、RSSHub 路由或网站，开始阅读。',
+      addFeed: '添加订阅',
+      viewEmptyHint: '订阅源会自动归入视图。如需移到这里，请在订阅源菜单中选择视图。',
+      noArticlesHint: '这里还没有内容，刷新看看有没有新文章。',
+      feedLastError: '上次更新失败：{error}',
+      refreshNow: '立即刷新',
+      noSearchResultsHint: '换个或减少关键词试试。',
       more: '更多',
       options: '列表选项',
       appliesImmediately: '排序和分组立即生效',
@@ -563,6 +575,8 @@ const zh: TranslationMessages = {
       startDiscovery: '开始发现',
     },
     feed: {
+      viewLabel: '显示在视图',
+      viewAutomatic: '自动（{view}）',
       rsshubConverted: '这是{platform}主页，本身没有订阅源，将通过 RSSHub 订阅。',
       rsshubPlatform: {
         x: ' X ',

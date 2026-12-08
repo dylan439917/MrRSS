@@ -223,6 +223,15 @@ describe('manual view choices and media statistics', () => {
     expect(store.feedViews.get(1)).toBe('articles');
   });
 
+  it('saves a choice for a feed that is not listed yet', async () => {
+    setSettingsFromRawData({ feed_view_overrides: '{}' });
+    const store = useAppStore();
+    store.feeds = feeds;
+    expect(await store.setFeedViewOverride(99, 'pictures')).toBe(true);
+    const save = fetchMock.mock.calls.find(([url]) => url === '/api/settings');
+    expect(JSON.parse(save![1].body)).toEqual({ feed_view_overrides: '{"99":"pictures"}' });
+  });
+
   it('keeps the previous choice when saving fails', async () => {
     setSettingsFromRawData({ feed_view_overrides: '{}' });
     const store = useAppStore();

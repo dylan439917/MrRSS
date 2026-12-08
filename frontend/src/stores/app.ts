@@ -276,6 +276,11 @@ export const useAppStore = defineStore('app', () => {
   const currentArticleId = ref<number | null>(null);
   const tempSelection = ref<TempSelection>({ feedId: null, category: null });
   const isLoading = ref<boolean>(false);
+  /** Why the last article request failed; null once one succeeds. */
+  const articlesError = ref<string | null>(null);
+  /** How the failed article request was made, so a retry can ask again. */
+  let failedArticlesRequest: { append: boolean; preserveExisting: boolean | 'navigation' } | null =
+    null;
   const page = ref<number>(1);
   const hasMore = ref<boolean>(true);
   const searchQuery = ref<string>('');
@@ -457,10 +462,8 @@ export const useAppStore = defineStore('app', () => {
       const next = new Map(viewOverrides.value);
       if (view) next.set(feedId, view);
       else next.delete(feedId);
-      const value = serializeViewOverrides(
-        next,
-        feeds.value.map((feed) => feed.id)
-      );
+      // Keep the target even when it is not listed yet (a feed just added).
+      const value = serializeViewOverrides(next, [...feeds.value.map((feed) => feed.id), feedId]);
       const res = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -582,6 +585,8 @@ export const useAppStore = defineStore('app', () => {
     }
 
     isLoading.value = true;
+    articlesError.value = null;
+    failedArticlesRequest = null;
     const limit = 50;
 
     let url = `/api/articles?page=${page.value}&limit=${limit}`;
@@ -645,11 +650,22 @@ export const useAppStore = defineStore('app', () => {
           ? preserveSelectedArticle(data, previousArticles, currentArticleId.value)
           : data;
       }
-    } catch {
-      // Error handled silently
+    } catch (error) {
+      if (requestId !== latestArticlesRequestId) return;
+      articlesError.value = error instanceof Error ? error.message : String(error);
+      failedArticlesRequest = { append, preserveExisting };
+      // The page was advanced before asking; step back so a retry asks again.
+      if (append && page.value > 1) page.value--;
     } finally {
       if (requestId === latestArticlesRequestId) isLoading.value = false;
     }
+  }
+
+  /** Repeats the article request that failed last. */
+  async function retryArticles(): Promise<void> {
+    const failed = failedArticlesRequest;
+    if (failed?.append) await loadMore();
+    else await fetchArticles(false, failed?.preserveExisting ?? false);
   }
 
   async function loadMore(): Promise<void> {
@@ -1336,6 +1352,8 @@ export const useAppStore = defineStore('app', () => {
     currentArticleId,
     tempSelection,
     isLoading,
+    articlesError,
+    retryArticles,
     page,
     hasMore,
     searchQuery,

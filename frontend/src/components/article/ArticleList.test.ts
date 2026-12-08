@@ -8,7 +8,6 @@ import en from '@/i18n/locales/en';
 import type { Article } from '@/types/models';
 import ArticleList from './ArticleList.vue';
 import ArticleItem from './ArticleItem.vue';
-import BaseSelect from '@/components/common/BaseSelect.vue';
 
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-i18n')>()),
@@ -69,11 +68,9 @@ describe('article list bulk read and navigation', () => {
     click(2, { shiftKey: true });
     click(3, { metaKey: true });
     await flushPromises();
-    const actions = wrapper.findAllComponents(BaseSelect).find((select) =>
-      select.props('placeholder') === en.article.action.batchActions
-    );
-    expect(actions).toBeDefined();
-    actions!.vm.$emit('update:modelValue', 'favorite');
+    const favorite = wrapper.get('[data-testid="batch-actions"] button[data-action="favorite"]');
+    expect(favorite.attributes('aria-label')).toBe(en.article.action.addToFavorite);
+    await favorite.trigger('click');
     await flushPromises();
     expect(fetch).toHaveBeenCalledWith('/api/articles/status-batch', expect.objectContaining({
       body: JSON.stringify({ ids: [4, 2], status: 'favorite', value: true }),

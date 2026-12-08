@@ -274,6 +274,51 @@ try {
       await shot('add-feed-x-link');
     }
     await press('Escape', 600);
+    // Batch selection toolbar: Ctrl-click two rows.
+    await page.getByText('Fixture Blog', { exact: true }).first().click();
+    await page.waitForTimeout(1200);
+    const rows = page.locator('[data-article-id]');
+    if ((await rows.count()) > 1) {
+      await rows.nth(0).click({ modifiers: ['Control'] });
+      await rows.nth(1).click({ modifiers: ['Control'] });
+      await page.waitForTimeout(400);
+      if (await page.locator('[data-testid="batch-actions"]').count()) {
+        await shot('batch-selection');
+        await page.locator('[data-testid="batch-actions"] + button').click();
+        await page.waitForTimeout(400);
+      }
+    }
+    // Empty state: no favorites yet, through the command palette.
+    const runCommand = async (text) => {
+      await page.keyboard.press('Control+k');
+      await page.waitForTimeout(400);
+      if (!(await page.locator('[role="combobox"]').count())) return false;
+      await page.keyboard.type(text);
+      await page.waitForTimeout(300);
+      await press('Enter', 1200);
+      return true;
+    };
+    if (await runCommand('favorites')) {
+      await shot('empty-favorites');
+      await runCommand('all articles');
+    }
+    // First load: a skeleton while articles are on their way, then the
+    // error panel when the request fails.
+    const held = [];
+    const articleRequests = /\/api\/articles\?/;
+    await page.route(articleRequests, (route) => {
+      held.push(route);
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(2000);
+    await shot('loading-skeleton');
+    await Promise.all(held.splice(0).map((route) => route.abort()));
+    await page.waitForTimeout(800);
+    await shot('load-error');
+    await page.unroute(articleRequests);
+    const retry = page.getByRole('button', { name: 'Retry' });
+    if (await retry.count()) await retry.first().click();
+    await page.waitForTimeout(1500);
     await page.keyboard.press(',');
     await page.waitForTimeout(800);
     await shot('settings');

@@ -242,6 +242,19 @@ const en: TranslationMessages = {
     },
     list: {
       loadingArticles: 'Loading articles…',
+      loadFailed: "Couldn't load articles",
+      loadFailedHint: 'Check the connection and try again. ({error})',
+      loadMoreFailed: "Couldn't load more articles",
+      retry: 'Retry',
+      noFeeds: 'No subscriptions yet',
+      noFeedsHint: 'Add an RSS feed, an RSSHub route or a website to start reading.',
+      addFeed: 'Add feed',
+      viewEmptyHint:
+        "Feeds land in a view automatically. To move one here, choose the view in the feed's menu.",
+      noArticlesHint: 'Nothing here yet. Refresh to check for new articles.',
+      feedLastError: 'The last update failed: {error}',
+      refreshNow: 'Refresh now',
+      noSearchResultsHint: 'Try different or fewer keywords.',
       more: 'More',
       options: 'List options',
       appliesImmediately: 'Sort and grouping apply immediately',
@@ -584,6 +597,8 @@ const en: TranslationMessages = {
       startDiscovery: 'Start discovery',
     },
     feed: {
+      viewLabel: 'Show in view',
+      viewAutomatic: 'Automatic ({view})',
       rsshubConverted:
         'This {platform} profile has no feed of its own, so it will be followed through RSSHub.',
       rsshubPlatform: {

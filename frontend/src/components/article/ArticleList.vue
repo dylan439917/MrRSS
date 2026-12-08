@@ -16,10 +16,19 @@ import {
   PhCheckSquare,
   PhSquare,
   PhX,
+  PhArticle,
+  PhClockCountdown,
+  PhEnvelopeOpen,
+  PhEnvelopeSimple,
+  PhMagnifyingGlass,
+  PhRssSimple,
+  PhWarningCircle,
 } from '@phosphor-icons/vue';
 import ArticleFilterModal from '../modals/filter/ArticleFilterModal.vue';
 import ArticleListMoreMenu from './ArticleListMoreMenu.vue';
-import BaseSelect from '@/components/common/BaseSelect.vue';
+import StatusPanel from '@/components/common/StatusPanel.vue';
+import ListSkeleton from '@/components/common/ListSkeleton.vue';
+import { runShortcutAction } from '@/composables/commands/usePaletteCommands';
 import TranslationQueueStatus from './parts/TranslationQueueStatus.vue';
 import ReadingReportModal from './ReadingReportModal.vue';
 import {
@@ -347,8 +356,22 @@ const batchActions = [
   { value: 'later', label: 'addToReadLater', status: 'read_later', enabled: true },
   { value: 'unlater', label: 'removeFromReadLater', status: 'read_later', enabled: false },
 ] as const;
-const batchActionOptions = computed(() =>
-  batchActions.map(({ value, label }) => ({ value, label: t(`article.action.${label}`) }))
+const batchActionIcons = {
+  read: { icon: PhEnvelopeOpen, weight: 'regular' },
+  unread: { icon: PhEnvelopeSimple, weight: 'fill' },
+  favorite: { icon: PhStar, weight: 'fill' },
+  unfavorite: { icon: PhStar, weight: 'regular' },
+  later: { icon: PhClockCountdown, weight: 'fill' },
+  unlater: { icon: PhClockCountdown, weight: 'regular' },
+} as const;
+const batchButtons = computed(() =>
+  batchActions.map(({ value, label }) => ({
+    value,
+    label: t(`article.action.${label}`),
+    ...batchActionIcons[value],
+    // A divider before each pair after the first.
+    groupStart: value === 'favorite' || value === 'later',
+  }))
 );
 
 function enterSelectionMode(keyboard: boolean): void {
@@ -1395,6 +1418,84 @@ const isUnreadEmptyState = computed(
 );
 const isFavoritesEmptyState = computed(() => store.currentFilter === 'favorites');
 
+/** The layout the skeleton imitates while the first page loads. */
+const skeletonLayout = computed(() =>
+  isSocialTimeline.value
+    ? 'social'
+    : isVideoGrid.value
+      ? 'videos'
+      : isPodcastList.value
+        ? 'audio'
+        : 'list'
+);
+const showSkeleton = computed(
+  () =>
+    store.isLoading &&
+    !showingPrevious.value &&
+    !isSearchActive.value &&
+    displayedArticles.value.length === 0
+);
+const loadErrorBlocksList = computed(
+  () => !!store.articlesError && !store.isLoading && displayedArticles.value.length === 0
+);
+const selectedFeed = computed(() =>
+  store.currentFeedId === null ? null : store.feeds.find((feed) => feed.id === store.currentFeedId)
+);
+const currentViewIsEmpty = computed(() => {
+  if (store.currentView === 'all') return false;
+  const scoped = store.viewScopedFeedIds();
+  return scoped !== null && scoped.length === 0;
+});
+
+/** What the empty list explains, and what it offers to do about it. */
+const emptyState = computed(() => {
+  if (store.feeds.length === 0) {
+    return {
+      icon: PhRssSimple,
+      title: t('article.list.noFeeds'),
+      description: t('article.list.noFeedsHint'),
+      actionLabel: t('article.list.addFeed'),
+      action: () => runShortcutAction('addFeed'),
+      tone: 'neutral' as const,
+    };
+  }
+  if (isFavoritesEmptyState.value) {
+    return {
+      icon: PhStar,
+      title: t('article.list.noFavorites'),
+      description: t('article.list.noFavoritesHint'),
+      tone: 'neutral' as const,
+    };
+  }
+  if (isUnreadEmptyState.value) {
+    return {
+      icon: PhCheckCircle,
+      title: t('article.list.allCaughtUp'),
+      description: t('article.list.noUnreadArticles'),
+      tone: 'success' as const,
+    };
+  }
+  if (currentViewIsEmpty.value) {
+    return {
+      icon: PhRssSimple,
+      title: t('sidebar.view.emptyTitle', { view: t(`sidebar.view.${store.currentView}`) }),
+      description: t('article.list.viewEmptyHint'),
+      tone: 'neutral' as const,
+    };
+  }
+  const feedError = selectedFeed.value?.last_error;
+  return {
+    icon: feedError ? PhWarningCircle : PhArticle,
+    title: t('article.content.noArticles'),
+    description: feedError
+      ? t('article.list.feedLastError', { error: feedError })
+      : t('article.list.noArticlesHint'),
+    actionLabel: t('article.list.refreshNow'),
+    action: () => runShortcutAction('refreshFeeds'),
+    tone: feedError ? ('error' as const) : ('neutral' as const),
+  };
+});
+
 async function changeArticleSortOrder(order: ArticleSortOrder): Promise<void> {
   if (order === store.articleSortOrder) return;
   store.setArticleSortOrder(order);
@@ -1664,13 +1765,32 @@ async function reloadArticleOrder(): Promise<void> {
           {{ t('article.action.selectedArticles', { count: selectedArticleCount }) }}
         </span>
         <div class="ml-auto flex items-center gap-1">
-          <BaseSelect
-            :model-value="''"
-            :options="batchActionOptions"
-            :placeholder="t('article.action.batchActions')"
-            :disabled="selectedArticleCount === 0 || isApplyingSelection"
-            @update:model-value="applySelection"
-          />
+          <div
+            class="batch-actions"
+            role="toolbar"
+            :aria-label="t('article.action.batchActions')"
+            data-testid="batch-actions"
+          >
+            <template v-for="button in batchButtons" :key="button.value">
+              <span v-if="button.groupStart" class="batch-actions__divider" aria-hidden="true" />
+              <button
+                type="button"
+                class="batch-actions__button"
+                :title="button.label"
+                :aria-label="button.label"
+                :data-action="button.value"
+                :disabled="selectedArticleCount === 0 || isApplyingSelection"
+                @click="applySelection(button.value)"
+              >
+                <component
+                  :is="button.icon"
+                  :size="17"
+                  :weight="button.weight"
+                  aria-hidden="true"
+                />
+              </button>
+            </template>
+          </div>
           <button
             class="rounded p-1 text-text-secondary hover:bg-bg-tertiary hover:text-text-primary"
             :title="t('common.cancel')"
@@ -1703,41 +1823,40 @@ async function reloadArticleOrder(): Promise<void> {
         :inert="showingPrevious || undefined"
         @scroll="onListScroll"
       >
-        <div
-          v-if="
-            filteredArticles.length === 0 &&
-            !store.isLoading &&
-            !isFilterLoading &&
-            !isSearchActive
-          "
-          class="flex min-h-full flex-col items-center justify-center p-6 sm:p-8 text-center text-text-secondary"
-          data-testid="article-list-empty"
-        >
-          <template v-if="isFavoritesEmptyState">
-            <PhStar :size="40" weight="duotone" class="mb-3 text-yellow-500" />
-            <div class="text-base font-medium text-text-primary">
-              {{ t('article.list.noFavorites') }}
-            </div>
-            <div class="mt-1 text-sm">{{ t('article.list.noFavoritesHint') }}</div>
-          </template>
-          <template v-else-if="isUnreadEmptyState">
-            <PhCheckCircle :size="40" weight="duotone" class="mb-3 text-green-500" />
-            <div class="text-base font-medium text-text-primary">
-              {{ t('article.list.allCaughtUp') }}
-            </div>
-            <div class="mt-1 text-sm">{{ t('article.list.noUnreadArticles') }}</div>
-          </template>
-          <template v-else>
-            {{ t('article.content.noArticles') }}
-          </template>
-        </div>
+        <ListSkeleton v-if="showSkeleton" :layout="skeletonLayout" />
 
-        <div
+        <StatusPanel
+          v-else-if="loadErrorBlocksList"
+          :icon="PhWarningCircle"
+          tone="error"
+          :title="t('article.list.loadFailed')"
+          :description="t('article.list.loadFailedHint', { error: store.articlesError ?? '' })"
+          :action-label="t('article.list.retry')"
+          data-testid="article-list-error"
+          @action="store.retryArticles()"
+        />
+
+        <StatusPanel
+          v-else-if="
+            filteredArticles.length === 0 && !store.isLoading && !isFilterLoading && !isSearchActive
+          "
+          :icon="emptyState.icon"
+          :tone="emptyState.tone"
+          :title="emptyState.title"
+          :description="emptyState.description"
+          :action-label="emptyState.actionLabel"
+          data-testid="article-list-empty"
+          @action="emptyState.action?.()"
+        />
+
+        <StatusPanel
           v-if="isSearchActive && filteredArticles.length === 0 && !store.isLoading"
-          class="p-4 sm:p-5 text-center text-text-secondary text-sm sm:text-base"
-        >
-          {{ t('localSearch.noResults') }}
-        </div>
+          compact
+          :icon="PhMagnifyingGlass"
+          :title="t('localSearch.noResults')"
+          :description="t('article.list.noSearchResultsHint')"
+          data-testid="article-list-search-empty"
+        />
 
         <!-- Virtualised list: the rows outside the window are collapsed into spacers -->
         <div
@@ -1961,8 +2080,20 @@ async function reloadArticleOrder(): Promise<void> {
           </div>
         </Transition>
 
+        <StatusPanel
+          v-if="store.articlesError && !store.isLoading && !loadErrorBlocksList"
+          compact
+          :icon="PhWarningCircle"
+          tone="error"
+          :title="t('article.list.loadMoreFailed')"
+          :description="t('article.list.loadFailedHint', { error: store.articlesError })"
+          :action-label="t('article.list.retry')"
+          data-testid="article-list-load-more-error"
+          @action="store.retryArticles()"
+        />
+
         <div
-          v-if="(store.isLoading && !showingPrevious) || isFilterLoading"
+          v-if="((store.isLoading && !showingPrevious) || isFilterLoading) && !showSkeleton"
           class="p-3 sm:p-4 text-center text-text-secondary"
         >
           <PhSpinner :size="20" class="animate-spin sm:w-6 sm:h-6" />
@@ -2054,6 +2185,44 @@ async function reloadArticleOrder(): Promise<void> {
   width: auto !important;
   max-width: none !important;
   border-right: none;
+}
+
+.batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.batch-actions__divider {
+  width: 1px;
+  height: 1.125rem;
+  margin: 0 0.25rem;
+  background-color: var(--line-strong);
+}
+
+.batch-actions__button {
+  display: grid;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.batch-actions__button:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.batch-actions__button:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.batch-actions__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .social-timeline {
