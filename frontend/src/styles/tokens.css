@@ -1,0 +1,116 @@
+/*
+ * Design tokens.
+ *
+ * Layered on top of the base palette in style.css (--bg-*, --text-*,
+ * --border-color, --accent-*). Components should prefer these semantic
+ * tokens; the Tailwind config exposes them as `surface-*`, `line-*`,
+ * `rounded-*`, `shadow-*`, `ease-*` and `duration-*` utilities.
+ */
+
+:root {
+  /* Surfaces, from back to front. */
+  --surface-canvas: var(--bg-primary);
+  --surface-sidebar: var(--bg-secondary);
+  --surface-raised: #ffffff;
+  --surface-sunken: var(--bg-tertiary);
+  /* State fills are translucent so they work on any surface. */
+  --surface-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --surface-active: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  --surface-selected: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  --surface-selected-strong: color-mix(in srgb, var(--accent-color) 18%, transparent);
+
+  /* Lines. */
+  --line-subtle: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --line-strong: var(--border-color);
+
+  /* Text beyond the three base levels. */
+  --text-quaternary: color-mix(in srgb, var(--text-primary) 32%, transparent);
+  --text-on-accent: #ffffff;
+
+  /* Radius scale. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  /* Elevation. */
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / 4%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 4%);
+  --shadow-md: 0 2px 6px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 8%);
+  --shadow-lg: 0 4px 12px rgb(0 0 0 / 8%), 0 20px 48px rgb(0 0 0 / 14%);
+
+  /* Motion. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+
+  /* Frosted glass for sidebars, toolbars and floating chrome. */
+  --glass-bg: color-mix(in srgb, var(--bg-secondary) 78%, transparent);
+  --glass-border: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  --glass-blur: blur(20px) saturate(180%);
+
+  /* Reading layout. */
+  --reading-measure: 42rem;
+  --reading-measure-wide: 52rem;
+
+  --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-primary) 32%, transparent);
+
+  --selection-bg: color-mix(in srgb, var(--accent-color) 24%, transparent);
+}
+
+:root.dark-mode {
+  --surface-raised: #2a2a2d;
+  --surface-hover: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --surface-active: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --surface-selected: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  --surface-selected-strong: color-mix(in srgb, var(--accent-color) 26%, transparent);
+  --line-subtle: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / 24%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 3px rgb(0 0 0 / 20%);
+  --shadow-md: 0 2px 6px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 34%);
+  --shadow-lg: 0 4px 12px rgb(0 0 0 / 34%), 0 20px 48px rgb(0 0 0 / 46%);
+  --glass-bg: color-mix(in srgb, var(--bg-secondary) 72%, transparent);
+  --glass-border: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-primary) 36%, transparent);
+  --selection-bg: color-mix(in srgb, var(--accent-color) 32%, transparent);
+}
+
+::selection {
+  background-color: var(--selection-bg);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Frosted surface. Falls back to an opaque sidebar colour where unsupported. */
+.surface-glass {
+  background-color: var(--surface-sidebar);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .surface-glass {
+    background-color: var(--glass-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

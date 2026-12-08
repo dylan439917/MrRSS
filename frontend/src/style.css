@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './styles/tokens.css';
 @import './styles/overlays.css';
 
 /* Decorative icons must not replace the button as the native tooltip target. */
@@ -46,13 +47,14 @@ button.list-search-action:not(:disabled):is(:hover, [aria-pressed='true']) {
 
 @layer base {
   :root {
+    /* Neutral macOS-like palette. Names are public: custom CSS relies on them. */
     --bg-primary: #ffffff;
-    --bg-secondary: #f8f9fa;
-    --bg-tertiary: #e9ecef;
-    --text-primary: #212529;
-    --text-secondary: #6c757d;
-    --text-tertiary: #868e96;
-    --border-color: #dee2e6;
+    --bg-secondary: #f6f6f7;
+    --bg-tertiary: #ececee;
+    --text-primary: #1c1c1e;
+    --text-secondary: #67676f;
+    --text-tertiary: #8a8a93;
+    --border-color: #e3e3e7;
     --mark-bg-color: rgba(255, 220, 100, 0.4);
     --table-stripe-color: rgba(0, 0, 0, 0.04);
     --code-bg-color: #f6f8fa;
@@ -60,24 +62,24 @@ button.list-search-action:not(:disabled):is(:hover, [aria-pressed='true']) {
     --ui-font-family: Inter, 'Noto Sans CJK SC', system-ui, sans-serif;
     --ui-font-size: 16px;
     --ui-font-scale: 1;
-    --ui-radius-control: 0.5rem;
-    --ui-radius-surface: 0.75rem;
+    --ui-radius-control: var(--radius-md);
+    --ui-radius-surface: var(--radius-lg);
     --ui-control-height: 2.375rem;
-    --ui-transition-fast: 150ms ease;
+    --ui-transition-fast: var(--duration-fast) var(--ease-standard);
   }
 
   .dark-mode {
-    --bg-primary: #1e1e1e;
-    --bg-secondary: #252526;
-    --bg-tertiary: #2d2d2d;
-    --text-primary: #e0e0e0;
-    --text-secondary: #a0a0a0;
-    --text-tertiary: #808080;
-    --border-color: #3e3e42;
+    --bg-primary: #1c1c1e;
+    --bg-secondary: #232326;
+    --bg-tertiary: #2e2e32;
+    --text-primary: #ececef;
+    --text-secondary: #a3a3ab;
+    --text-tertiary: #7d7d86;
+    --border-color: #38383c;
     --mark-bg-color: rgba(255, 220, 100, 0.25);
     --table-stripe-color: rgba(255, 255, 255, 0.06);
-    --code-bg-color: #1e1e1e;
-    --code-border-color: #3e3e42;
+    --code-bg-color: #161618;
+    --code-border-color: #38383c;
   }
 
   :root,
@@ -232,31 +234,26 @@ textarea,
   pointer-events: auto;
 }
 
-/* Custom Scrollbar */
+/* Custom Scrollbar: thin, rounded, inset from the edge like native overlay scrollbars. */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-color);
-  border-radius: 3px;
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-secondary);
-}
-
-.dark-mode ::-webkit-scrollbar-thumb {
-  background: #444;
-}
-
-.dark-mode ::-webkit-scrollbar-thumb:hover {
-  background: #666;
+  background-color: var(--scrollbar-thumb-hover);
 }
 
 /* Firefox select styling fix for dark mode */
