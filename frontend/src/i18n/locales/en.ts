@@ -2,6 +2,9 @@ import type { TranslationMessages } from '../types';
 
 const en: TranslationMessages = {
   article: {
+    video: {
+      noThumbnail: 'No preview image',
+    },
     social: {
       showMore: 'Show more',
       showLess: 'Show less',
@@ -251,6 +254,8 @@ const en: TranslationMessages = {
       aiLimitReached: 'AI usage limit reached. Using free alternatives.',
       aiSummaryFallback: 'AI summarization failed. Using built-in algorithm.',
       articleSummary: 'Article Summary',
+      videoDescriptionOnly:
+        'Made from the video description only. The video itself has not been watched or transcribed.',
       articleTooShort: 'Article content is too short',
       generatingSummaryTime: 'Generating summary took {time}',
       originalSummary: 'Original summary',

@@ -30,6 +30,7 @@ import {
 import { formatCalendarDate } from '@/utils/date';
 import ArticleItem from './ArticleItem.vue';
 import SocialPostItem from './SocialPostItem.vue';
+import VideoCardItem from './VideoCardItem.vue';
 import ImageViewer from '../common/ImageViewer.vue';
 import ArticleCardItem from './ArticleCardItem.vue';
 import ArticleTableRow from './ArticleTableRow.vue';
@@ -96,6 +97,8 @@ const isCardMode = computed(() => layoutMode.value === 'card');
 const isTableMode = computed(() => layoutMode.value === 'table');
 // The Social view replaces the configured layout with a full-width timeline.
 const isSocialTimeline = computed(() => store.isSocialTimeline);
+// The Videos view shows a grid of video cards.
+const isVideoGrid = computed(() => store.isVideoGrid);
 const tableColumns = computed(() => parseArticleTableColumns(settings.value.article_table_columns));
 
 async function scrollPendingFeedArticleIntoView(): Promise<void> {
@@ -441,10 +444,13 @@ const {
   // virtualization. Preserve those layouts until that support is available.
   enabled: computed(
     () =>
+      !isVideoGrid.value &&
       (isSocialTimeline.value || (!isCardMode.value && !isTableMode.value)) &&
       resultGroupBy.value === 'none'
   ),
-  layoutKey: computed(() => (isSocialTimeline.value ? 'social' : layoutMode.value)),
+  layoutKey: computed(() =>
+    isSocialTimeline.value ? 'social' : isVideoGrid.value ? 'videos' : layoutMode.value
+  ),
 });
 const groupStarts = computed(() =>
   articleGroupStarts(displayedArticles.value, resultGroupBy.value)
@@ -961,7 +967,7 @@ function selectArticle(article: Article, event: MouseEvent): void {
   }
 
   // Card mode and the social timeline have no reading pane: open in a modal
-  if (isCardMode.value || isSocialTimeline.value) {
+  if (isCardMode.value || isSocialTimeline.value || isVideoGrid.value) {
     openCardModal(article);
     return;
   }
@@ -1370,9 +1376,9 @@ async function reloadArticleOrder(): Promise<void> {
     :class="[
       'article-list flex flex-col w-full border-r border-border bg-bg-primary shrink-0 h-full',
       {
-        'card-mode': isCardMode && !isSocialTimeline,
-        'table-mode': isTableMode && !isSocialTimeline,
-        'social-mode': isSocialTimeline,
+        'card-mode': isCardMode && !isSocialTimeline && !isVideoGrid,
+        'table-mode': isTableMode && !isSocialTimeline && !isVideoGrid,
+        'social-mode': isSocialTimeline || isVideoGrid,
       },
     ]"
   >
@@ -1720,6 +1726,33 @@ async function reloadArticleOrder(): Promise<void> {
           </template>
         </div>
 
+        <!-- Videos view: grid of video cards -->
+        <div
+          v-else-if="isVideoGrid"
+          class="video-grid"
+          role="feed"
+          :aria-label="articleListTitle"
+          :aria-busy="store.isLoading"
+        >
+          <template v-for="article in windowItems" :key="article.id">
+            <h4 v-if="groupStarts.has(article.id)" class="video-grid__group">
+              {{ groupLabel(article) }}
+            </h4>
+            <VideoCardItem
+              :article="article"
+              :is-active="
+                cardModalArticle?.id === article.id || store.currentArticleId === article.id
+              "
+              :selection-mode="selectionMode"
+              :selected="selectedArticleIds.has(article.id)"
+              @click="selectArticle(article, $event)"
+              @contextmenu="(e) => handleArticleContextMenu(e, article)"
+              @observe-element="(element) => observeListArticle(element, article.id)"
+              @action="(action) => handleSocialAction(article, action)"
+            />
+          </template>
+        </div>
+
         <table
           v-else-if="isTableMode"
           class="article-table w-full table-fixed border-collapse"
@@ -1959,6 +1992,23 @@ async function reloadArticleOrder(): Promise<void> {
   padding: 0.5rem 1.25rem;
   border-bottom: 1px solid var(--line-subtle);
   background-color: var(--bg-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 0.75rem 0.5rem;
+  padding: 1rem;
+}
+
+.video-grid__group {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0 0;
+  padding: 0 0.375rem;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);

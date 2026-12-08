@@ -409,13 +409,13 @@ function onFeedUpdated(): void {
       v-else
       ref="readerPanes"
       class="reader-panes"
-      :class="{ 'table-mode': isTableMode && !store.isSocialTimeline }"
+      :class="{ 'table-mode': isTableMode && !store.isSocialTimeline && !store.isVideoGrid }"
       :style="{ '--table-list-height': tableSplit.split.value + '%' }"
     >
       <ArticleList :is-sidebar-open="isSidebarOpen" @toggle-sidebar="toggleSidebar" />
 
       <!-- Card mode and the social timeline open articles in a modal -->
-      <template v-if="!isCardMode && !store.isSocialTimeline">
+      <template v-if="!isCardMode && !store.isSocialTimeline && !store.isVideoGrid">
         <div
           v-if="isTableMode"
           class="table-resizer hidden md:block focus-visible:outline-2 focus-visible:outline-accent"

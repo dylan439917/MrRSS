@@ -303,3 +303,24 @@ describe('pictures gallery', () => {
     setSettingsFromRawData({ feed_view_overrides: '{}' });
   });
 });
+
+describe('video grid', () => {
+  it('is active in the Videos view outside the image gallery', () => {
+    const store = useAppStore();
+    expect(store.isVideoGrid).toBe(false);
+    store.currentView = 'videos';
+    expect(store.isVideoGrid).toBe(true);
+    store.currentFilter = 'favorites';
+    expect(store.isVideoGrid).toBe(true);
+    store.currentFilter = 'imageGallery';
+    expect(store.isVideoGrid).toBe(false);
+  });
+
+  it('loads feed descriptions with the list', async () => {
+    const store = useAppStore();
+    store.feeds = feeds;
+    store.currentView = 'videos';
+    await store.fetchArticles();
+    expect(articleRequests()[0]).toContain('include_original_summary=true');
+  });
+});

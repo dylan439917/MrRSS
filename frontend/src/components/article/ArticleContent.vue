@@ -18,6 +18,7 @@ import { useArticleTranslation } from '@/composables/article/useArticleTranslati
 import { requestTranslation, notifyTranslationError } from '@/utils/translationRequest';
 import { useArticleRendering } from '@/composables/article/useArticleRendering';
 import { estimateReadingMinutes, readingMeasurePx } from '@/utils/readingLayout';
+import { videoSummaryBasis } from '@/utils/videoInsights';
 import {
   extractTextWithPlaceholders,
   restorePreservedElements,
@@ -252,6 +253,12 @@ const readerStyle = computed(() => ({
   )}px`,
 }));
 const readingMinutes = computed(() => estimateReadingMinutes(displayContent.value));
+// A video summary made from the description must not pass for an analysis of the video.
+const summaryBasisNote = computed(() =>
+  videoSummaryBasis(props.article) === 'description'
+    ? t('article.summary.videoDescriptionOnly')
+    : ''
+);
 
 // Computed properties for easier access
 const summaryEnabled = computed(() => summarySettings.value.enabled);
@@ -1525,6 +1532,7 @@ onBeforeUnmount(() => {
               :summary-provider="summaryProvider"
               :summary-trigger-mode="summaryTriggerMode"
               :is-loading-content="props.isLoadingContent"
+              :basis-note="summaryBasisNote"
               @generate-summary="generateSummary(props.article, true)"
             />
 

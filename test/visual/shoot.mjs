@@ -204,6 +204,17 @@ try {
     }
     await press(']');
     await shot('view-pictures');
+    await press(']');
+    await shot('view-videos');
+    // A video opens in the article modal with the existing player.
+    const videoCard = page.locator('.video-card').first();
+    if (await videoCard.count()) {
+      await videoCard.click();
+      await page.waitForTimeout(1500);
+      await shot('video-modal');
+      await press('Escape', 600);
+    }
+    await press('[', 300);
     await press('[', 300);
     await press('[', 300);
     await press('[');

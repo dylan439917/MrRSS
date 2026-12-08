@@ -37,12 +37,15 @@ interface Props {
   summaryProvider?: string;
   summaryTriggerMode?: string;
   isLoadingContent?: boolean;
+  /** States what the summary was made from when that is not the full content. */
+  basisNote?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   summaryProvider: 'local',
   summaryTriggerMode: 'auto',
   isLoadingContent: false,
+  basisNote: '',
   translatedSummary: null,
   isTranslatingSummary: false,
 });
@@ -227,6 +230,7 @@ async function handleSummaryLinkClick(event: MouseEvent) {
         </button>
       </div>
     </div>
+    <p v-if="basisNote" class="summary-basis">{{ basisNote }}</p>
 
     <!-- Summary Content -->
     <Transition name="summary-content">
@@ -429,5 +433,12 @@ async function handleSummaryLinkClick(event: MouseEvent) {
 
 .prose a:hover {
   text-decoration: underline;
+}
+
+.summary-basis {
+  margin: 0 0 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 </style>

@@ -356,6 +356,11 @@ export const useAppStore = defineStore('app', () => {
     () => currentView.value === 'social' && currentFilter.value !== 'imageGallery'
   );
 
+  // The Videos view shows a grid of video cards that open in a modal.
+  const isVideoGrid = computed(
+    () => currentView.value === 'videos' && currentFilter.value !== 'imageGallery'
+  );
+
   // The Pictures view shows a masonry gallery. The gallery has no favorites
   // or read-later filter, so those lists stay in the regular layout.
   const isPicturesGallery = computed(
@@ -575,7 +580,7 @@ export const useAppStore = defineStore('app', () => {
     url += `&group_by=${articleGroupBy.value}`;
     // Cards show an excerpt and the timeline the whole post, both from the
     // feed's own description.
-    if (settingsRef.value.layout_mode === 'card' || isSocialTimeline.value)
+    if (settingsRef.value.layout_mode === 'card' || isSocialTimeline.value || isVideoGrid.value)
       url += '&include_original_summary=true';
     if (currentFilter.value) url += `&filter=${currentFilter.value}`;
     if (
@@ -1311,6 +1316,7 @@ export const useAppStore = defineStore('app', () => {
     feedViewInfo,
     feedMediaStats,
     isSocialTimeline,
+    isVideoGrid,
     isPicturesGallery,
     galleryFeedIds,
     viewUnreadCounts,

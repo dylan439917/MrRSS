@@ -2,6 +2,9 @@ import type { TranslationMessages } from '../types';
 
 const zh: TranslationMessages = {
   article: {
+    video: {
+      noThumbnail: '没有预览图',
+    },
     social: {
       showMore: '展开',
       showLess: '收起',
@@ -243,6 +246,7 @@ const zh: TranslationMessages = {
       aiLimitReached: 'AI 使用量已达上限，正在使用免费替代方案。',
       aiSummaryFallback: 'AI 摘要生成失败，正在使用内置算法。',
       articleSummary: '文章摘要',
+      videoDescriptionOnly: '仅根据视频简介生成，并未观看或转写视频本身。',
       articleTooShort: '文章内容过短',
       generatingSummaryTime: '生成摘要耗时 {time}',
       originalSummary: '原文摘要',
