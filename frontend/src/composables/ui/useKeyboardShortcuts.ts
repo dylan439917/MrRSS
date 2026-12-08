@@ -1,6 +1,6 @@
 import { onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { shortcuts, shortcutsEnabled } from './shortcutBindings';
+import { shortcuts, shortcutsEnabled, type KeyboardShortcuts } from './shortcutBindings';
 import { useAppStore } from '@/stores/app';
 import { openInBrowser } from '@/utils/browser';
 
@@ -211,6 +211,13 @@ export function useKeyboardShortcuts(callbacks: KeyboardShortcutCallbacks) {
 
     const key = buildKeyCombo(e);
 
+    // The command palette opens from anywhere, including text fields.
+    if (key === shortcuts.value.commandPalette) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('toggle-command-palette'));
+      return;
+    }
+
     // Handle article detail scrolling when article is open
     // Only in RSS content view mode, not in webpage (iframe) view mode
     if (isArticleDetailOpen() && !isWebpageViewMode()) {
@@ -280,8 +287,11 @@ export function useKeyboardShortcuts(callbacks: KeyboardShortcutCallbacks) {
     if (!action || (action === 'toggleTicker' && (!callbacks.onToggleTicker || e.repeat))) return;
 
     e.preventDefault();
+    performAction(action as keyof KeyboardShortcuts);
+  }
 
-    // Execute the action
+  /** Runs a shortcut action; shared by key presses and the command palette. */
+  function performAction(action: keyof KeyboardShortcuts): void {
     switch (action) {
       case 'nextArticle':
         navigateArticle(1);
@@ -369,6 +379,13 @@ export function useKeyboardShortcuts(callbacks: KeyboardShortcutCallbacks) {
     }
   }
 
+  // The command palette runs actions by name, exactly as their keys would.
+  function handleRunAction(e: Event): void {
+    const action = (e as CustomEvent<{ action?: string }>).detail?.action;
+    if (!action || !(action in shortcuts.value) || action === 'commandPalette') return;
+    performAction(action as keyof KeyboardShortcuts);
+  }
+
   // Handle shortcuts changed event
   function handleShortcutsChanged(e: Event): void {
     const customEvent = e as CustomEvent;
@@ -398,12 +415,14 @@ export function useKeyboardShortcuts(callbacks: KeyboardShortcutCallbacks) {
     window.addEventListener('keydown', handleKeyboardShortcut);
     window.addEventListener('shortcuts-changed', handleShortcutsChanged);
     window.addEventListener('shortcuts-enabled-changed', handleShortcutsEnabledChanged);
+    window.addEventListener('run-shortcut-action', handleRunAction);
   });
 
   onBeforeUnmount(() => {
     window.removeEventListener('keydown', handleKeyboardShortcut);
     window.removeEventListener('shortcuts-changed', handleShortcutsChanged);
     window.removeEventListener('shortcuts-enabled-changed', handleShortcutsEnabledChanged);
+    window.removeEventListener('run-shortcut-action', handleRunAction);
   });
 
   return {

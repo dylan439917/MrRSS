@@ -29,7 +29,13 @@ export interface KeyboardShortcuts {
   goToReadLater: string;
   nextView: string;
   previousView: string;
+  commandPalette: string;
 }
+
+// ⌘K on macOS, Ctrl+K elsewhere, as in most desktop apps.
+const isApplePlatform =
+  typeof navigator !== 'undefined' &&
+  /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
 
 export const defaultShortcuts: Readonly<KeyboardShortcuts> = {
   nextArticle: 'j',
@@ -59,6 +65,7 @@ export const defaultShortcuts: Readonly<KeyboardShortcuts> = {
   goToReadLater: '4',
   nextView: ']',
   previousView: '[',
+  commandPalette: isApplePlatform ? 'Meta+k' : 'Ctrl+k',
   toggleTicker: 'Shift+t',
 };
 

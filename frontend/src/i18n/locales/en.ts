@@ -1,6 +1,28 @@
 import type { TranslationMessages } from '../types';
 
 const en: TranslationMessages = {
+  commandPalette: {
+    open: 'Open command palette',
+    title: 'Command palette',
+    placeholder: 'Type a command, view, feed or search text…',
+    goToView: 'Go to {view} view',
+    editShortcuts: 'Edit keyboard shortcuts',
+    theme: 'Theme: {theme}',
+    searchArticles: 'Search articles for “{query}”',
+    hintMove: 'move',
+    hintRun: 'run',
+    hintClose: 'close',
+    groups: {
+      recent: 'Recent',
+      views: 'Views',
+      navigation: 'Lists',
+      actions: 'Actions',
+      article: 'Current article',
+      player: 'Player',
+      feeds: 'Feeds',
+      categories: 'Categories',
+    },
+  },
   article: {
     podcast: {
       play: 'Play episode',

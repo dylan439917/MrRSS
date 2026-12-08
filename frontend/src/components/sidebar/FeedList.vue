@@ -31,6 +31,7 @@ import {
   PhCaretDown,
   PhMagnifyingGlass,
   PhSidebarSimple,
+  PhCommand,
 } from '@phosphor-icons/vue';
 import type { Feed } from '@/types/models';
 import type { FilterCondition, SavedFilter } from '@/types/filter';
@@ -497,6 +498,8 @@ const filteredTree = computed(() => {
   };
 });
 
+const openCommandPalette = () => window.dispatchEvent(new CustomEvent('toggle-command-palette'));
+
 // Accessible name of the sidebar region.
 const drawerTitle = computed(() => t('sidebar.feedList.feeds'));
 // Visible heading: the active view.
@@ -688,6 +691,16 @@ function handleFilterDragEnd() {
           {{ viewTitle }}
         </h2>
         <div class="flex shrink-0 items-center gap-0.5">
+          <!-- Command palette -->
+          <button
+            type="button"
+            class="sidebar-icon-btn"
+            :title="withShortcut(t('commandPalette.open'), 'commandPalette')"
+            :aria-label="t('commandPalette.open')"
+            @click="openCommandPalette"
+          >
+            <PhCommand :size="16" />
+          </button>
           <!-- Pin/Unpin Button -->
           <button
             type="button"

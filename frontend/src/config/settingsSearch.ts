@@ -50,6 +50,7 @@ export const shortcutSearchLabels = {
   goToReadLater: 'article.navigation.goToReadLater',
   nextView: 'sidebar.view.next',
   previousView: 'sidebar.view.previous',
+  commandPalette: 'commandPalette.open',
   toggleReadStatus: 'shortcut.toggle.readStatus',
   toggleFavoriteStatus: 'article.action.toggleFavoriteStatus',
   toggleReadLaterStatus: 'shortcut.toggle.readLaterStatus',

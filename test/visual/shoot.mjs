@@ -254,6 +254,16 @@ try {
       await shot('feed-view-dialog');
     }
     await press('Escape', 500);
+    // Command palette: empty, then with a query (Ctrl+K on Linux).
+    await page.keyboard.press('Control+k');
+    await page.waitForTimeout(500);
+    if (await page.locator('[role="combobox"]').count()) {
+      await shot('command-palette');
+      await page.keyboard.type('fixture');
+      await page.waitForTimeout(400);
+      await shot('command-palette-query');
+      await press('Escape', 400);
+    }
     // Add-feed dialog with an X profile link pasted in.
     await press('a', 800);
     const urlField = page.locator('input[inputmode="url"]').first();

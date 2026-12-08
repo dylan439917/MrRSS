@@ -26,6 +26,7 @@ import {
   PhRss,
   PhCaretLeft,
   PhCaretRight,
+  PhCommand,
 } from '@phosphor-icons/vue';
 import ShortcutItem from './ShortcutItem.vue';
 import type { SettingsData } from '@/types/settings';
@@ -144,6 +145,11 @@ const shortcutGroups = computed<Array<{ label: string; items: ShortcutItemData[]
       { key: 'markAllRead', label: t(shortcutSearchLabels.markAllRead), icon: PhCheckCircle },
       { key: 'openSettings', label: t(shortcutSearchLabels.openSettings), icon: PhGear },
       { key: 'addFeed', label: t(shortcutSearchLabels.addFeed), icon: PhPlus },
+      {
+        key: 'commandPalette',
+        label: t(shortcutSearchLabels.commandPalette),
+        icon: PhCommand,
+      },
       { key: 'toggleFeedList', label: t(shortcutSearchLabels.toggleFeedList), icon: PhSidebar },
       ...(System.IsDesktop()
         ? [{ key: 'toggleTicker' as const, label: t(shortcutSearchLabels.toggleTicker), icon: PhRss }]

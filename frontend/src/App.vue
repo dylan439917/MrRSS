@@ -3,6 +3,7 @@ import { getAutoRefreshInterval, useAppStore } from './stores/app';
 import { useI18n } from 'vue-i18n';
 import Sidebar from './components/sidebar/Sidebar.vue';
 import MiniPlayer from './components/player/MiniPlayer.vue';
+import CommandPalette from './components/common/CommandPalette.vue';
 import ArticleList from './components/article/ArticleList.vue';
 import ArticleDetail from './components/article/ArticleDetail.vue';
 import ImageGalleryView from './components/article/imageGallery/index.vue';
@@ -449,6 +450,8 @@ function onFeedUpdated(): void {
     />
     <!-- App-wide audio player; stays while moving between articles and views -->
     <MiniPlayer />
+    <!-- Command palette (⌘K / Ctrl+K) -->
+    <CommandPalette />
     <AddFeedModal v-if="showAddFeed" @close="showAddFeed = false" @added="onFeedAdded" />
     <EditFeedModal
       v-if="showEditFeed && feedToEdit"

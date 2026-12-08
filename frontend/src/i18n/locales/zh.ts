@@ -1,6 +1,28 @@
 import type { TranslationMessages } from '../types';
 
 const zh: TranslationMessages = {
+  commandPalette: {
+    open: '打开命令面板',
+    title: '命令面板',
+    placeholder: '输入命令、视图、订阅源或要搜索的文字…',
+    goToView: '前往“{view}”视图',
+    editShortcuts: '编辑键盘快捷键',
+    theme: '主题：{theme}',
+    searchArticles: '搜索文章：“{query}”',
+    hintMove: '移动',
+    hintRun: '执行',
+    hintClose: '关闭',
+    groups: {
+      recent: '最近使用',
+      views: '视图',
+      navigation: '列表',
+      actions: '操作',
+      article: '当前文章',
+      player: '播放器',
+      feeds: '订阅源',
+      categories: '分类',
+    },
+  },
   article: {
     podcast: {
       play: '播放这一集',
