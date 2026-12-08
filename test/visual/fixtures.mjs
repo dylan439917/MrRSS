@@ -121,7 +121,8 @@ const feeds = {
         `<item><title>Video ${k}: a walkthrough</title><link>https://www.youtube.com/watch?v=dQw4w9WgXc${k}</link>` +
         `<guid>v${k}</guid><pubDate>${date(k * 15, 4)}</pubDate>` +
         `<description>${esc(img(k + 3) + `<p>Video description ${k}.</p>`)}</description>` +
-        `<media:group><media:thumbnail url="${base}/img/p${(k + 3) % 12}.svg"/></media:group></item>`
+        `<media:group><media:thumbnail url="${base}/img/p${(k + 3) % 12}.svg"/>` +
+        `<media:content url="${base}/video/v${k}.mp4" type="video/mp4" duration="${125 + k * 611}"/></media:group></item>`
     ),
     'xmlns:media="http://search.yahoo.com/mrss/"'
   ),

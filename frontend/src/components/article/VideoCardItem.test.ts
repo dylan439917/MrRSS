@@ -65,4 +65,15 @@ describe('VideoCardItem', () => {
     expect(wrapper.emitted('action')?.[0]).toEqual(['toggleFavorite']);
     expect(wrapper.emitted('click')).toBeUndefined();
   });
+
+  it('shows the duration when the feed states it', () => {
+    const timed = mount(VideoCardItem, {
+      props: { article: { ...base, image_url: 'https://img.example/t.jpg', duration: 3723 } },
+    });
+    expect(timed.get('.video-card__duration').text()).toBe('1:02:03');
+    const untimed = mount(VideoCardItem, {
+      props: { article: { ...base, image_url: 'https://img.example/t.jpg' } },
+    });
+    expect(untimed.find('.video-card__duration').exists()).toBe(false);
+  });
 });

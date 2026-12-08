@@ -27,8 +27,8 @@ func (db *DB) SaveArticle(article *models.Article) error {
 
 	// Generate unique_id for deduplication
 	uniqueID := articleUniqueID(article)
-	query := `INSERT OR IGNORE INTO articles (feed_id, title, url, image_url, audio_url, video_url, published_at, translated_title, is_read, is_favorite, is_hidden, is_read_later, summary, original_summary, unique_id, author, freshrss_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	result, err := db.Exec(query, article.FeedID, article.Title, article.URL, article.ImageURL, article.AudioURL, article.VideoURL, article.PublishedAt, article.TranslatedTitle, article.IsRead, article.IsFavorite, article.IsHidden, article.IsReadLater, article.Summary, article.OriginalSummary, uniqueID, article.Author, article.FreshRSSItemID)
+	query := `INSERT OR IGNORE INTO articles (feed_id, title, url, image_url, audio_url, video_url, duration, published_at, translated_title, is_read, is_favorite, is_hidden, is_read_later, summary, original_summary, unique_id, author, freshrss_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	result, err := db.Exec(query, article.FeedID, article.Title, article.URL, article.ImageURL, article.AudioURL, article.VideoURL, article.Duration, article.PublishedAt, article.TranslatedTitle, article.IsRead, article.IsFavorite, article.IsHidden, article.IsReadLater, article.Summary, article.OriginalSummary, uniqueID, article.Author, article.FreshRSSItemID)
 	if err == nil {
 		if changed, countErr := result.RowsAffected(); countErr == nil && changed > 0 {
 			db.articleRevision.Add(1)
@@ -87,10 +87,10 @@ func (db *DB) saveArticlesOnce(ctx context.Context, articles []*models.Article) 
 	// implicit delete would cascade to article contents and chat history.
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO articles (
-			feed_id, title, url, image_url, audio_url, video_url, published_at,
+			feed_id, title, url, image_url, audio_url, video_url, duration, published_at,
 			translated_title, is_read, is_favorite, is_hidden, is_read_later,
 			summary, original_summary, unique_id, author, freshrss_item_id
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(unique_id) DO UPDATE SET
 			feed_id = excluded.feed_id,
 			title = excluded.title,
@@ -98,6 +98,7 @@ func (db *DB) saveArticlesOnce(ctx context.Context, articles []*models.Article) 
 			image_url = excluded.image_url,
 			audio_url = excluded.audio_url,
 			video_url = excluded.video_url,
+			duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE articles.duration END,
 			published_at = CASE WHEN ? THEN excluded.published_at ELSE articles.published_at END,
 			translated_title = COALESCE(NULLIF(excluded.translated_title, ''), articles.translated_title),
 			is_read = excluded.is_read,
@@ -217,7 +218,7 @@ func (db *DB) saveArticlesOnce(ctx context.Context, articles []*models.Article) 
 		if updatePublishedAt {
 			updateTime = 1
 		}
-		_, err = stmt.ExecContext(ctx, article.FeedID, article.Title, article.URL, article.ImageURL, article.AudioURL, article.VideoURL, article.PublishedAt, article.TranslatedTitle, isRead, isFavorite, isHidden, isReadLater, article.Summary, article.OriginalSummary, uniqueID, article.Author, article.FreshRSSItemID, updateTime)
+		_, err = stmt.ExecContext(ctx, article.FeedID, article.Title, article.URL, article.ImageURL, article.AudioURL, article.VideoURL, article.Duration, article.PublishedAt, article.TranslatedTitle, isRead, isFavorite, isHidden, isReadLater, article.Summary, article.OriginalSummary, uniqueID, article.Author, article.FreshRSSItemID, updateTime)
 		if err != nil {
 			return fmt.Errorf(
 				"article %d/%d (feed %d): upsert: %w",
@@ -335,7 +336,7 @@ func (db *DB) ListArticles(ctx context.Context, filter string, feedIDs []int64, 
 		originalSummary = "a.original_summary"
 	}
 	baseQuery := `
-		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, a.freshrss_item_id, f.title, a.author, ` + originalSummary + `
+		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, COALESCE(a.duration, 0), a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, a.freshrss_item_id, f.title, a.author, ` + originalSummary + `
 		FROM articles a
 		JOIN feeds f ON a.feed_id = f.id
 	`
@@ -411,7 +412,7 @@ func (db *DB) ListArticles(ctx context.Context, filter string, feedIDs []int64, 
 		var a models.Article
 		var imageURL, audioURL, videoURL, translatedTitle, summary, freshrssItemID, author, original sql.NullString
 		var publishedAt sql.NullTime
-		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &imageURL, &audioURL, &videoURL, &publishedAt, &a.IsRead, &a.IsFavorite, &a.IsHidden, &a.IsReadLater, &translatedTitle, &summary, &freshrssItemID, &a.FeedTitle, &author, &original); err != nil {
+		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &imageURL, &audioURL, &videoURL, &a.Duration, &publishedAt, &a.IsRead, &a.IsFavorite, &a.IsHidden, &a.IsReadLater, &translatedTitle, &summary, &freshrssItemID, &a.FeedTitle, &author, &original); err != nil {
 			log.Println("Error scanning article:", err)
 			continue
 		}
@@ -446,7 +447,7 @@ func (db *DB) GetArticleByIDContext(ctx context.Context, id int64) (*models.Arti
 		return nil, ctx.Err()
 	}
 	query := `
-		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, a.freshrss_item_id, f.title, a.author, a.original_summary
+		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, COALESCE(a.duration, 0), a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, a.freshrss_item_id, f.title, a.author, a.original_summary
 		FROM articles a
 		JOIN feeds f ON a.feed_id = f.id
 		WHERE a.id = ?
@@ -456,7 +457,7 @@ func (db *DB) GetArticleByIDContext(ctx context.Context, id int64) (*models.Arti
 	var a models.Article
 	var imageURL, audioURL, videoURL, translatedTitle, summary, freshrssItemID, author, originalSummary sql.NullString
 	var publishedAt sql.NullTime
-	if err := row.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &imageURL, &audioURL, &videoURL, &publishedAt, &a.IsRead, &a.IsFavorite, &a.IsHidden, &a.IsReadLater, &translatedTitle, &summary, &freshrssItemID, &a.FeedTitle, &author, &originalSummary); err != nil {
+	if err := row.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &imageURL, &audioURL, &videoURL, &a.Duration, &publishedAt, &a.IsRead, &a.IsFavorite, &a.IsHidden, &a.IsReadLater, &translatedTitle, &summary, &freshrssItemID, &a.FeedTitle, &author, &originalSummary); err != nil {
 		return nil, err
 	}
 	a.ImageURL = imageURL.String
@@ -503,7 +504,7 @@ func (db *DB) getArticlesByIDs(ctx context.Context, ids []int64, includeOriginal
 		originalSummary = "a.original_summary"
 	}
 	query := `
-		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, a.freshrss_item_id, f.title, a.author, ` + originalSummary + `
+		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, COALESCE(a.duration, 0), a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, a.freshrss_item_id, f.title, a.author, ` + originalSummary + `
 		FROM articles a
 		JOIN feeds f ON a.feed_id = f.id
 		WHERE a.id IN (` + strings.Join(placeholders, ",") + `)
@@ -521,7 +522,7 @@ func (db *DB) getArticlesByIDs(ctx context.Context, ids []int64, includeOriginal
 		var imageURL, audioURL, videoURL, translatedTitle, summary, freshrssItemID, author, original sql.NullString
 		var publishedAt sql.NullTime
 
-		err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &imageURL, &audioURL, &videoURL, &publishedAt, &a.IsRead, &a.IsFavorite, &a.IsHidden, &a.IsReadLater, &translatedTitle, &summary, &freshrssItemID, &a.FeedTitle, &author, &original)
+		err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.URL, &imageURL, &audioURL, &videoURL, &a.Duration, &publishedAt, &a.IsRead, &a.IsFavorite, &a.IsHidden, &a.IsReadLater, &translatedTitle, &summary, &freshrssItemID, &a.FeedTitle, &author, &original)
 		if err != nil {
 			return nil, err
 		}

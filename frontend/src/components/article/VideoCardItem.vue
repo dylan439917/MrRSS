@@ -16,6 +16,7 @@ import { getProxiedMediaUrl, isMediaCacheEnabled } from '@/utils/mediaProxy';
 import { extractYouTubeVideoId, getYouTubeThumbnailUrl, isYouTubeArticle } from '@/utils/youtube';
 import { isBilibiliArticle } from '@/utils/bilibili';
 import { formatArticleExcerpt } from '@/utils/articleExcerpt';
+import { formatMediaDuration } from '@/utils/mediaDuration';
 import type { Article } from '@/types/models';
 
 const props = defineProps<{
@@ -79,6 +80,8 @@ function retryThumbnail() {
   attempt.value += 1;
 }
 
+const duration = computed(() => formatMediaDuration(props.article.duration));
+
 const excerpt = computed(() =>
   formatArticleExcerpt(props.article.original_summary || '', props.article.title, 140)
 );
@@ -117,6 +120,9 @@ const excerpt = computed(() =>
       <span v-if="thumbnail && !failed" class="video-card__play" aria-hidden="true">
         <PhPlay :size="22" weight="fill" />
       </span>
+      <span v-if="duration && thumbnail && !failed" class="video-card__duration">{{
+        duration
+      }}</span>
       <span v-if="platform" class="video-card__platform">
         <img :src="`/assets/video_icons/${platform.icon}.svg`" alt="" class="size-3.5" />
         {{ platform.label }}
@@ -288,6 +294,19 @@ const excerpt = computed(() =>
   background: rgb(0 0 0 / 65%);
   font-size: 0.6875rem;
   font-weight: 600;
+  color: #fff;
+}
+
+.video-card__duration {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-xs);
+  background: rgb(0 0 0 / 75%);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: #fff;
 }
 
