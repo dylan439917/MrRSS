@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"log"
+	"strings"
 	"time"
 
 	"MrRSS/internal/models"
@@ -19,14 +20,44 @@ func (db *DB) GetImageGalleryArticles(feedID int64, category string, showHidden 
 
 // GetImageGalleryArticlesSorted retrieves gallery articles in a validated publication-time order.
 func (db *DB) GetImageGalleryArticlesSorted(feedID int64, category string, showHidden bool, onlyUnread bool, mediaType, sortOrder string, limit, offset int) ([]models.Article, error) {
+	return db.imageGalleryArticles(galleryScope{feedID: feedID, category: category}, showHidden, onlyUnread, mediaType, sortOrder, limit, offset)
+}
+
+// GetImageGalleryArticlesForFeeds retrieves articles with images from the given
+// feeds, whether or not those feeds use image mode. It returns no articles for
+// an empty feed list.
+func (db *DB) GetImageGalleryArticlesForFeeds(feedIDs []int64, showHidden bool, onlyUnread bool, mediaType, sortOrder string, limit, offset int) ([]models.Article, error) {
+	if len(feedIDs) == 0 {
+		return []models.Article{}, nil
+	}
+	return db.imageGalleryArticles(galleryScope{feedIDs: feedIDs}, showHidden, onlyUnread, mediaType, sortOrder, limit, offset)
+}
+
+// galleryScope selects the feeds a gallery shows: an explicit feed list, or the
+// image-mode feeds narrowed by one feed or a category.
+type galleryScope struct {
+	feedIDs  []int64
+	feedID   int64
+	category string
+}
+
+func (db *DB) imageGalleryArticles(scope galleryScope, showHidden bool, onlyUnread bool, mediaType, sortOrder string, limit, offset int) ([]models.Article, error) {
 	db.WaitForReady()
 	baseQuery := `
 		SELECT a.id, a.feed_id, a.title, a.url, a.image_url, a.audio_url, a.video_url, a.published_at, a.is_read, a.is_favorite, a.is_hidden, a.is_read_later, a.translated_title, a.summary, f.title, a.author
 		FROM articles a
 		JOIN feeds f ON a.feed_id = f.id
-		WHERE COALESCE(f.is_image_mode, 0) = 1
 	`
 	var args []interface{}
+	if len(scope.feedIDs) > 0 {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(scope.feedIDs)), ",")
+		baseQuery += " WHERE a.feed_id IN (" + placeholders + ")"
+		for _, id := range scope.feedIDs {
+			args = append(args, id)
+		}
+	} else {
+		baseQuery += " WHERE COALESCE(f.is_image_mode, 0) = 1"
+	}
 
 	// Always filter hidden articles unless showHidden is true
 	if !showHidden {
@@ -48,16 +79,18 @@ func (db *DB) GetImageGalleryArticlesSorted(feedID int64, category string, showH
 		baseQuery += " AND a.video_url IS NOT NULL AND a.video_url != ''"
 	}
 
-	if feedID > 0 {
+	if len(scope.feedIDs) > 0 {
+		// The feed list is the whole scope.
+	} else if scope.feedID > 0 {
 		baseQuery += " AND a.feed_id = ?"
-		args = append(args, feedID)
-	} else if category == "\x00" {
+		args = append(args, scope.feedID)
+	} else if scope.category == "\x00" {
 		// Special value "\x00" means explicit uncategorized filtering
 		baseQuery += " AND (f.category IS NULL OR f.category = '')"
-	} else if category != "" {
+	} else if scope.category != "" {
 		// For categories, use prefix match to support nested categories
 		baseQuery += " AND (f.category = ? OR f.category LIKE ?)"
-		args = append(args, category, category+"/%")
+		args = append(args, scope.category, scope.category+"/%")
 	}
 	// Note: When category is empty string, it means no category filter was provided,
 	// so we should not filter by category at all (show all image mode articles from all categories).

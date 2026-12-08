@@ -261,3 +261,45 @@ describe('manual view choices and media statistics', () => {
     expect(new URL(articleRequests()[0], 'http://x').searchParams.get('feed_ids')).toBe('3');
   });
 });
+
+describe('pictures gallery', () => {
+  const pictureFeeds: Feed[] = [
+    feed(10, 'https://e.com/photos.xml', { is_image_mode: true, category: 'Art' }),
+    feed(11, 'https://e.com/blog.xml'),
+    feed(12, 'https://e.com/more-photos.xml', { is_image_mode: true }),
+  ];
+
+  it('is active in the Pictures view for the All and Unread lists only', () => {
+    const store = useAppStore();
+    store.feeds = pictureFeeds;
+    expect(store.isPicturesGallery).toBe(false);
+    store.currentView = 'pictures';
+    expect(store.isPicturesGallery).toBe(true);
+    store.currentFilter = 'unread';
+    expect(store.isPicturesGallery).toBe(true);
+    store.currentFilter = 'favorites';
+    expect(store.isPicturesGallery).toBe(false);
+    expect(store.galleryFeedIds()).toBeNull();
+  });
+
+  it("lists the view's feeds, narrowed by a selected category or feed", () => {
+    const store = useAppStore();
+    store.feeds = pictureFeeds;
+    store.currentView = 'pictures';
+    expect(store.galleryFeedIds()).toEqual([10, 12]);
+    store.currentCategory = 'Art';
+    expect(store.galleryFeedIds()).toEqual([10]);
+    store.currentCategory = null;
+    store.currentFeedId = 12;
+    expect(store.galleryFeedIds()).toEqual([12]);
+  });
+
+  it('includes feeds moved to Pictures by hand', async () => {
+    setSettingsFromRawData({ feed_view_overrides: '{"11":"pictures"}' });
+    const store = useAppStore();
+    store.feeds = pictureFeeds;
+    store.currentView = 'pictures';
+    expect(store.galleryFeedIds()).toEqual([10, 11, 12]);
+    setSettingsFromRawData({ feed_view_overrides: '{}' });
+  });
+});

@@ -356,6 +356,21 @@ export const useAppStore = defineStore('app', () => {
     () => currentView.value === 'social' && currentFilter.value !== 'imageGallery'
   );
 
+  // The Pictures view shows a masonry gallery. The gallery has no favorites
+  // or read-later filter, so those lists stay in the regular layout.
+  const isPicturesGallery = computed(
+    () =>
+      currentView.value === 'pictures' &&
+      (currentFilter.value === 'all' || currentFilter.value === 'unread')
+  );
+
+  /** Feeds the Pictures gallery shows, or null outside it. */
+  function galleryFeedIds(): number[] | null {
+    if (!isPicturesGallery.value) return null;
+    if (currentFeedId.value !== null) return [currentFeedId.value];
+    return viewScopedFeedIds() ?? [];
+  }
+
   // Unread totals per view, for the view switcher badges.
   const viewUnreadCounts = computed(() => {
     const counts = Object.fromEntries(VIEW_SELECTIONS.map((view) => [view, 0])) as Record<
@@ -1296,6 +1311,8 @@ export const useAppStore = defineStore('app', () => {
     feedViewInfo,
     feedMediaStats,
     isSocialTimeline,
+    isPicturesGallery,
+    galleryFeedIds,
     viewUnreadCounts,
     currentFeedId,
     currentCategory,

@@ -91,12 +91,14 @@ const feeds = {
   ),
   'pictures.xml': rss(
     'Fixture Pictures',
-    Array.from(
-      { length: 12 },
-      (_, k) =>
+    Array.from({ length: 12 }, (_, k) => {
+      // Photo 1 points at a missing file to show the failed-image state.
+      const src = k === 1 ? `${base}/img/missing.svg` : `${base}/img/p${k}.svg`;
+      return (
         `<item><title>Photo ${k}</title><link>${base}/p/${k}</link><guid>p${k}</guid><pubDate>${date(k * 3, 2)}</pubDate>` +
-        `<description>${esc(img(k))}</description><enclosure url="${base}/img/p${k}.svg" type="image/svg+xml" length="1"/></item>`
-    )
+        `<description>${esc(`<img src="${src}">`)}</description><enclosure url="${src}" type="image/svg+xml" length="1"/></item>`
+      );
+    })
   ),
   // No address hint: MrRSS recognises this one from its audio attachments.
   'shows/feed.xml': rss(

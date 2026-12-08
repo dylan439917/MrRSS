@@ -109,7 +109,9 @@ watch(isSidebarOpen, (expanded) => {
 });
 
 // Check if we're in image gallery mode
-const isImageGalleryMode = computed(() => store.currentFilter === 'imageGallery');
+const isImageGalleryMode = computed(
+  () => store.currentFilter === 'imageGallery' || store.isPicturesGallery
+);
 
 // Check if we're in card mode
 const isCardMode = ref(false);
