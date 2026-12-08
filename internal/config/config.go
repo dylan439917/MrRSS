@@ -47,6 +47,7 @@ type Defaults struct {
 	ContentFontFamily string            `json:"content_font_family"`
 	ContentFontSize int                 `json:"content_font_size"`
 	ContentLineHeight string            `json:"content_line_height"`
+	ContentWidth string                 `json:"content_width"`
 	CustomCssFile string                `json:"custom_css_file"`
 	CustomTranslationBodyTemplate string`json:"custom_translation_body_template"`
 	CustomTranslationEnabled bool       `json:"custom_translation_enabled"`
@@ -262,6 +263,8 @@ func GetString(key string) string {
 		return strconv.Itoa(defaults.ContentFontSize)
 	case "content_line_height":
 		return defaults.ContentLineHeight
+	case "content_width":
+		return defaults.ContentWidth
 	case "custom_css_file":
 		return defaults.CustomCssFile
 	case "custom_translation_body_template":

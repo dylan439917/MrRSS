@@ -169,6 +169,15 @@ try {
         await first.click();
         await page.waitForTimeout(1500);
         await shot(`${name}-detail`);
+        if (name === 'articles') {
+          // Body typography: code block, wide table, quote.
+          await page.locator('[data-article-content] pre').first().scrollIntoViewIfNeeded();
+          await page.waitForTimeout(500);
+          await shot('articles-detail-body');
+          await page.locator('[data-article-content] table').first().scrollIntoViewIfNeeded();
+          await page.waitForTimeout(500);
+          await shot('articles-detail-table');
+        }
         await page.keyboard.press('Escape');
       }
     }

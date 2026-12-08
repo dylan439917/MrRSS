@@ -34,6 +34,7 @@ export interface SettingsData {
   content_font_family: string;
   content_font_size: number;
   content_line_height: string;
+  content_width: string;
   custom_css_file: string;
   custom_translation_body_template: string;
   custom_translation_enabled: boolean;

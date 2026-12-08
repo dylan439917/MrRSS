@@ -46,6 +46,7 @@ var AllSettings = []SettingDef{
 	{Key: "content_font_family", Encrypted: false},
 	{Key: "content_font_size", Encrypted: false},
 	{Key: "content_line_height", Encrypted: false},
+	{Key: "content_width", Encrypted: false},
 	{Key: "custom_css_file", Encrypted: false},
 	{Key: "custom_translation_body_template", Encrypted: false},
 	{Key: "custom_translation_enabled", Encrypted: false},

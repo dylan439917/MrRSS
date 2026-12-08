@@ -17,6 +17,7 @@ import { useArticleSummary } from '@/composables/article/useArticleSummary';
 import { useArticleTranslation } from '@/composables/article/useArticleTranslation';
 import { requestTranslation, notifyTranslationError } from '@/utils/translationRequest';
 import { useArticleRendering } from '@/composables/article/useArticleRendering';
+import { estimateReadingMinutes, readingMeasurePx } from '@/utils/readingLayout';
 import {
   extractTextWithPlaceholders,
   restorePreservedElements,
@@ -235,7 +236,22 @@ const {
 const { translationSettings, loadTranslationSettings } = useArticleTranslation();
 
 // Use composable for enhanced rendering (math formulas, etc.)
-const { enhanceRendering, renderMathFormulas, highlightCodeBlocks } = useArticleRendering();
+const { enhanceRendering, renderMathFormulas, highlightCodeBlocks } = useArticleRendering({
+  codeBlockLabels: {
+    copy: () => t('common.copy'),
+    copied: () => t('article.content.codeCopied'),
+    copyFailed: () => t('common.errors.failedToCopy'),
+  },
+});
+
+// Reading column width follows the body font size and the width preference.
+const readerStyle = computed(() => ({
+  '--reader-measure': `${readingMeasurePx(
+    parseInt(String(appSettings.value.content_font_size), 10),
+    appSettings.value.content_width
+  )}px`,
+}));
+const readingMinutes = computed(() => estimateReadingMinutes(displayContent.value));
 
 // Computed properties for easier access
 const summaryEnabled = computed(() => summarySettings.value.enabled);
@@ -1437,7 +1453,7 @@ onBeforeUnmount(() => {
         <div
           ref="articleScrollContainer"
           data-article-content
-          class="h-full overflow-y-auto p-3 sm:p-6 scroll-smooth motion-reduce:scroll-auto"
+          class="h-full overflow-y-auto px-4 pt-6 pb-10 sm:px-8 sm:pt-10 scroll-smooth motion-reduce:scroll-auto"
           @click="handleContainerClick"
           @contextmenu="onTextContextMenu"
           @scroll="handleArticleScroll"
@@ -1448,7 +1464,8 @@ onBeforeUnmount(() => {
           @wheel="swipe.wheel"
         >
           <article
-            class="max-w-3xl mx-auto [container-type:inline-size]"
+            class="reader-article mx-auto [container-type:inline-size]"
+            :style="readerStyle"
             :class="{
               'hide-translations': !showTranslations,
               'translation-only-mode': translationOnlyMode,
@@ -1464,6 +1481,7 @@ onBeforeUnmount(() => {
               :manual-translation="manualTranslation"
               :translation-skipped="translationSkipped"
               :is-translating-content="isTranslatingContent"
+              :reading-minutes="readingMinutes"
               @translate-title="translateTitle(article, { force: true })"
               @force-translate="forceTranslateContent"
             />
@@ -1625,6 +1643,10 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   height: 100%;
+}
+
+.reader-article {
+  max-width: var(--reader-measure, 40rem);
 }
 
 .reader-column {

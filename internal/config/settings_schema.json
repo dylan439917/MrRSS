@@ -1005,6 +1005,13 @@
       "encrypted": false,
       "frontend_key": "contentLineHeight"
     },
+    "content_width": {
+      "type": "string",
+      "default": "standard",
+      "category": "reading",
+      "encrypted": false,
+      "frontend_key": "content_width"
+    },
     "ui_font_family": {
       "type": "string",
       "default": "system",

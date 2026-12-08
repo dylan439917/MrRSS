@@ -17,6 +17,8 @@ interface Props {
   manualTranslation?: boolean;
   translationSkipped?: boolean;
   isTranslatingContent?: boolean;
+  /** Estimated reading time in minutes; hidden when 0. */
+  readingMinutes?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -25,6 +27,7 @@ const props = withDefaults(defineProps<Props>(), {
   translationOnlyMode: false,
   translationSkipped: false,
   isTranslatingContent: false,
+  readingMinutes: 0,
 });
 
 const emit = defineEmits<{
@@ -64,47 +67,45 @@ function selectArticleFeed() {
 </script>
 
 <template>
-  <header class="mb-4 sm:mb-5" @keydown.enter.stop @keydown.space.stop>
-    <div
-      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border pb-2.5 text-xs text-text-secondary"
-    >
-      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <button
-          type="button"
-          class="inline-flex min-h-6 min-w-0 items-center gap-2 rounded-sm text-left text-sm font-semibold text-text-primary transition-colors hover:text-accent"
-          :title="t('article.action.goToFeed')"
-          :aria-label="feedTitle ? undefined : t('article.action.goToFeed')"
-          @click="selectArticleFeed"
-        >
-          <FeedIcon v-if="feed" :feed="feed" class="size-4 shrink-0" />
-          <PhRss v-else :size="16" class="shrink-0 text-text-tertiary" aria-hidden="true" />
-          <span class="min-w-0 break-words">{{ feedTitle }}</span>
-        </button>
-        <span v-if="article.author && article.author !== feedTitle" class="min-w-0 break-words">
-          <span class="me-1.5 text-text-tertiary" aria-hidden="true">·</span>
-          {{ article.author }}
-        </span>
-      </div>
-      <time
-        class="tabular-nums"
-        :datetime="article.published_at"
-        :title="formatArticleDateTime(article.published_at)"
-      >
-        {{ formatDateWithI18n(article.published_at) }}
-      </time>
-    </div>
-
+  <header class="article-header" @keydown.enter.stop @keydown.space.stop>
     <h1
-      class="article-headline mt-3.5 font-bold tracking-tight text-balance break-words text-text-primary select-text @lg:mt-4"
+      class="article-headline font-bold tracking-tight text-balance break-words text-text-primary select-text"
     >
       {{ translationOnlyMode && showBilingualTitle ? translatedTitle : article.title }}
     </h1>
     <p
       v-if="showBilingualTitle && !translationOnlyMode"
-      class="mt-2.5 border-s-2 border-border ps-2.5 text-base leading-snug break-words text-text-secondary select-text @lg:text-xl"
+      class="mt-2.5 border-s-2 border-line-strong ps-2.5 text-base leading-snug break-words text-text-secondary select-text @lg:text-lg"
     >
       {{ translatedTitle }}
     </p>
+
+    <div class="article-meta">
+      <button
+        type="button"
+        class="article-meta__feed"
+        :title="t('article.action.goToFeed')"
+        :aria-label="feedTitle ? undefined : t('article.action.goToFeed')"
+        @click="selectArticleFeed"
+      >
+        <FeedIcon v-if="feed" :feed="feed" class="size-4 shrink-0" />
+        <PhRss v-else :size="16" class="shrink-0 text-text-tertiary" aria-hidden="true" />
+        <span class="min-w-0 truncate">{{ feedTitle }}</span>
+      </button>
+      <span v-if="article.author && article.author !== feedTitle" class="article-meta__item">
+        {{ article.author }}
+      </span>
+      <time
+        class="article-meta__item tabular-nums"
+        :datetime="article.published_at"
+        :title="formatArticleDateTime(article.published_at)"
+      >
+        {{ formatDateWithI18n(article.published_at) }}
+      </time>
+      <span v-if="readingMinutes > 0" class="article-meta__item">
+        {{ t('article.content.readingTime', { minutes: readingMinutes }, readingMinutes) }}
+      </span>
+    </div>
 
     <div
       v-if="translationEnabled"
@@ -118,7 +119,7 @@ function selectArticleFeed() {
         <button
           v-if="translationSkipped"
           type="button"
-          class="grid size-5 shrink-0 place-items-center rounded transition-colors hover:bg-bg-tertiary disabled:opacity-50"
+          class="grid size-5 shrink-0 place-items-center rounded transition-colors hover:bg-surface-hover disabled:opacity-50"
           :disabled="isTranslatingContent"
           :title="t('common.text.forceTranslate')"
           :aria-label="t('common.text.forceTranslate')"
@@ -139,7 +140,11 @@ function selectArticleFeed() {
         <PhSpinnerGap v-if="isTranslatingTitle" :size="14" class="animate-spin" />
         <PhTranslate v-else :size="14" />
         {{
-          t(isTranslatingTitle ? 'article.translation.translatingTitle' : 'article.translation.translateTitle')
+          t(
+            isTranslatingTitle
+              ? 'article.translation.translatingTitle'
+              : 'article.translation.translateTitle'
+          )
         }}
       </button>
     </div>
@@ -147,8 +152,55 @@ function selectArticleFeed() {
 </template>
 
 <style scoped>
+.article-header {
+  margin-bottom: 2rem;
+}
+
 .article-headline {
-  font-size: clamp(1.5rem, 1rem + 3cqi, 2.25rem);
-  line-height: 1.16;
+  font-size: clamp(1.5rem, 1rem + 2.6cqi, 2.125rem);
+  line-height: 1.2;
+}
+
+.article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0;
+  margin-top: 0.875rem;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.article-meta__feed {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-start: -0.375rem;
+  padding: 0.2rem 0.375rem;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.article-meta__feed:hover {
+  background-color: var(--surface-hover);
+  color: var(--accent-color);
+}
+
+/* A middle dot separates the items that follow the feed. */
+.article-meta__item::before {
+  content: '·';
+  margin-inline: 0.45rem;
+  color: var(--text-tertiary);
+}
+
+/* The feed button's own padding already spaces the first dot. */
+.article-meta__feed + .article-meta__item::before {
+  margin-inline-start: 0.1rem;
 }
 </style>

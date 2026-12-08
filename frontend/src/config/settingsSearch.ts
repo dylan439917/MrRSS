@@ -495,6 +495,17 @@ export const settingsSearchCatalog: Record<TabName, readonly SettingsSearchEntry
       description: 'setting.typography.contentLineHeightDesc',
       setting: 'content_line_height',
     },
+    {
+      label: 'setting.typography.contentWidth',
+      parent: 'setting.tab.typography',
+      description: 'setting.typography.contentWidthDesc',
+      setting: 'content_width',
+      options: [
+        'setting.typography.contentWidthNarrow',
+        'setting.typography.contentWidthStandard',
+        'setting.typography.contentWidthWide',
+      ],
+    },
     ...articleTableColumns
       .filter((column) => column !== 'title')
       .map((column) => ({

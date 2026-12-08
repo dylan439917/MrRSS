@@ -58,8 +58,9 @@ const feeds = {
     Array.from({ length: 10 }, (_, k) => {
       const body =
         `<p>${lorem}</p><h2>Section</h2><p>${lorem}</p>` +
-        `<pre><code>func main() {\n  fmt.Println("hello ${k}")\n}</code></pre>` +
-        `<table><tr><th>Col A</th><th>Col B</th></tr><tr><td>1</td><td>2</td></tr></table>` +
+        `<pre><code class="language-go">func main() {\n  fmt.Println("hello ${k}")\n  if err := run(context.Background(), os.Args[1:], os.Stdin, os.Stdout); err != nil { log.Fatal(err) }\n}</code></pre>` +
+        `<table><thead><tr>${['Feed', 'Type', 'Articles', 'Unread', 'Last update', 'Refresh', 'Status'].map((h) => `<th>${h}</th>`).join('')}</tr></thead>` +
+        `<tbody>${[1, 2, 3].map((r) => `<tr><td>Source ${r}</td><td>RSS</td><td>${r * 40}</td><td>${r * 3}</td><td>2026-12-0${r}</td><td>30 min</td><td>OK</td></tr>`).join('')}</tbody></table>` +
         `<p>${img(k)}</p><blockquote>${lorem}</blockquote><p>${lorem}</p>`;
       return (
         `<item><title>Engineering note #${k}: designing a local-first reader</title><link>${base}/a/${k}</link>` +

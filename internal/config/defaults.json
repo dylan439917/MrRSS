@@ -28,6 +28,7 @@
   "content_font_family": "system",
   "content_font_size": 16,
   "content_line_height": "1.6",
+  "content_width": "standard",
   "custom_css_file": "",
   "custom_translation_body_template": "",
   "custom_translation_enabled": false,
