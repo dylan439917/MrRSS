@@ -153,6 +153,9 @@ try {
     await page.goto(base + '/', { waitUntil: 'networkidle' });
     await page.waitForTimeout(1500);
     const shot = async (name) => {
+      // Park the pointer off the content so no row shows a hover state.
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(100);
       const file = `${scheme}-${name}.png`;
       await page.screenshot({ path: join(outDir, file) });
       shots.push(file);
@@ -191,6 +194,14 @@ try {
     await press(']', 300);
     await press(']');
     await shot('view-social');
+    // Timeline images open in the image viewer.
+    const postImage = page.locator('.social-post__image-button').first();
+    if (await postImage.count()) {
+      await postImage.click();
+      await page.waitForTimeout(700);
+      await shot('social-image-viewer');
+      await press('Escape', 500);
+    }
     await press(']');
     await shot('view-pictures');
     await press('[', 300);
@@ -210,6 +221,16 @@ try {
       await shot('feed-view-dialog');
     }
     await press('Escape', 500);
+    // Add-feed dialog with an X profile link pasted in.
+    await press('a', 800);
+    const urlField = page.locator('input[inputmode="url"]').first();
+    if (await urlField.count()) {
+      await urlField.fill('https://x.com/sample_user');
+      await urlField.press('Tab');
+      await page.waitForTimeout(500);
+      await shot('add-feed-x-link');
+    }
+    await press('Escape', 600);
     await page.keyboard.press(',');
     await page.waitForTimeout(800);
     await shot('settings');

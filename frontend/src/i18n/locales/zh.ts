@@ -2,6 +2,17 @@ import type { TranslationMessages } from '../types';
 
 const zh: TranslationMessages = {
   article: {
+    social: {
+      showMore: '展开',
+      showLess: '收起',
+      openPost: '在阅读器中打开',
+      actions: '动态操作',
+      imageLabel: '第 {index} 张，共 {total} 张',
+      moreImages: '还有 {count} 张图片',
+      imageFailed: '图片加载失败',
+      retryImage: '重试',
+      emptyTimeline: '这里还没有动态',
+    },
     report: {
       title: 'AI 阅读报告',
       description:
@@ -512,6 +523,16 @@ const zh: TranslationMessages = {
       startDiscovery: '开始发现',
     },
     feed: {
+      rsshubConverted: '这是{platform}主页，本身没有订阅源，将通过 RSSHub 订阅。',
+      rsshubPlatform: {
+        x: ' X ',
+        weibo: '微博',
+        telegram: ' Telegram 频道',
+        bilibili: '哔哩哔哩',
+      },
+      rsshubDisabled: 'RSSHub 尚未开启，请先在“设置 › 插件”中开启后再订阅。',
+      rsshubKeepOriginal: '使用原链接',
+      rsshubOpenSettings: '打开 RSSHub 设置',
       sourceType: '订阅来源',
       siteAccess: '网站访问',
       xpathExtraFields: '更多 XPath 字段',

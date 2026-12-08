@@ -73,9 +73,16 @@ const feeds = {
   'twitter/user/sample_user.xml': rss(
     'Fixture Social',
     Array.from({ length: 12 }, (_, k) => {
-      const body =
-        `<p>Short social post number ${k} — quick thought about RSS readers, timelines and reading flow. #rss</p>` +
-        Array.from({ length: k % 4 }, (_, j) => img(k + j)).join('');
+      // Post 1 is long (collapsed with "Show more"), post 2 has six images and
+      // post 3 a link; the rest have 0-3 images.
+      const text =
+        k === 1
+          ? Array.from({ length: 14 }, (_, n) => `<p>Thread part ${n + 1}: ${lorem}</p>`).join('')
+          : k === 3
+            ? `<p>Reading list for today: <a href="https://example.com/post">example.com/post</a> #rss</p>`
+            : `<p>Short social post number ${k} — quick thought about RSS readers, timelines and reading flow. #rss</p>`;
+      const images = k === 2 ? 6 : k === 1 ? 0 : k % 4;
+      const body = text + Array.from({ length: images }, (_, j) => img(k + j)).join('');
       return (
         `<item><title>Status update ${k}</title><link>${base}/s/${k}</link><guid>s${k}</guid>` +
         `<author>@sample_user</author><pubDate>${date(k * 3, 1)}</pubDate><description>${esc(body)}</description></item>`

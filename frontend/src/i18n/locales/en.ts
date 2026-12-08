@@ -2,6 +2,17 @@ import type { TranslationMessages } from '../types';
 
 const en: TranslationMessages = {
   article: {
+    social: {
+      showMore: 'Show more',
+      showLess: 'Show less',
+      openPost: 'Open in reader',
+      actions: 'Post actions',
+      imageLabel: 'Image {index} of {total}',
+      moreImages: '{count} more images',
+      imageFailed: 'Image failed to load',
+      retryImage: 'Retry',
+      emptyTimeline: 'No posts here yet',
+    },
     report: {
       title: 'AI reading report',
       description:
@@ -532,6 +543,17 @@ const en: TranslationMessages = {
       startDiscovery: 'Start discovery',
     },
     feed: {
+      rsshubConverted:
+        'This {platform} profile has no feed of its own, so it will be followed through RSSHub.',
+      rsshubPlatform: {
+        x: 'X',
+        weibo: 'Weibo',
+        telegram: 'Telegram channel',
+        bilibili: 'Bilibili',
+      },
+      rsshubDisabled: 'RSSHub is turned off. Turn it on in Settings › Plugins before subscribing.',
+      rsshubKeepOriginal: 'Use the original link',
+      rsshubOpenSettings: 'Open RSSHub settings',
       sourceType: 'Subscription source',
       siteAccess: 'Site access',
       xpathExtraFields: 'More XPath fields',

@@ -351,6 +351,11 @@ export const useAppStore = defineStore('app', () => {
       .map((feed) => feed.id);
   }
 
+  // The Social view reads as a timeline: full posts inline, no reading pane.
+  const isSocialTimeline = computed(
+    () => currentView.value === 'social' && currentFilter.value !== 'imageGallery'
+  );
+
   // Unread totals per view, for the view switcher badges.
   const viewUnreadCounts = computed(() => {
     const counts = Object.fromEntries(VIEW_SELECTIONS.map((view) => [view, 0])) as Record<
@@ -553,7 +558,10 @@ export const useAppStore = defineStore('app', () => {
     let url = `/api/articles?page=${page.value}&limit=${limit}`;
     url += `&sort_order=${articleSortOrder.value}`;
     url += `&group_by=${articleGroupBy.value}`;
-    if (settingsRef.value.layout_mode === 'card') url += '&include_original_summary=true';
+    // Cards show an excerpt and the timeline the whole post, both from the
+    // feed's own description.
+    if (settingsRef.value.layout_mode === 'card' || isSocialTimeline.value)
+      url += '&include_original_summary=true';
     if (currentFilter.value) url += `&filter=${currentFilter.value}`;
     if (
       showOnlyUnread.value &&
@@ -1287,6 +1295,7 @@ export const useAppStore = defineStore('app', () => {
     feedViews,
     feedViewInfo,
     feedMediaStats,
+    isSocialTimeline,
     viewUnreadCounts,
     currentFeedId,
     currentCategory,

@@ -41,6 +41,11 @@ export function useArticleActions(
     // Get effective view mode for this article
     const effectiveMode = getEffectiveViewMode(article);
 
+    // Relative marking is scoped by the server to one feed or category. Inside
+    // a view that would reach other views' feeds, so it is offered only when
+    // the article's own feed is the scope.
+    const canMarkRelative = store.articleGroupBy === 'feed' || store.viewScopedFeedIds() === null;
+
     // Build menu items array
     const menuItems = [
       {
@@ -50,24 +55,28 @@ export function useArticleActions(
         iconWeight: article.is_read ? 'regular' : 'fill',
         iconColor: 'text-text-secondary',
       },
-      {
-        label: t(
-          store.articleGroupBy === 'feed'
-            ? 'article.action.markAboveInFeedAsRead'
-            : 'article.action.markAboveAsRead'
-        ),
-        action: 'markAboveAsRead',
-        icon: 'ph-arrow-bend-right-up',
-      },
-      {
-        label: t(
-          store.articleGroupBy === 'feed'
-            ? 'article.action.markBelowInFeedAsRead'
-            : 'article.action.markBelowAsRead'
-        ),
-        action: 'markBelowAsRead',
-        icon: 'ph-arrow-bend-left-down',
-      },
+      ...(canMarkRelative
+        ? [
+            {
+              label: t(
+                store.articleGroupBy === 'feed'
+                  ? 'article.action.markAboveInFeedAsRead'
+                  : 'article.action.markAboveAsRead'
+              ),
+              action: 'markAboveAsRead',
+              icon: 'ph-arrow-bend-right-up',
+            },
+            {
+              label: t(
+                store.articleGroupBy === 'feed'
+                  ? 'article.action.markBelowInFeedAsRead'
+                  : 'article.action.markBelowAsRead'
+              ),
+              action: 'markBelowAsRead',
+              icon: 'ph-arrow-bend-left-down',
+            },
+          ]
+        : []),
       {
         label: article.is_favorite
           ? t('article.action.removeFromFavorites')
@@ -246,6 +255,7 @@ export function useArticleActions(
         window.showToast(t('common.errors.savingSettings'), 'error');
       }
     } else if (action === 'markAboveAsRead' || action === 'markBelowAsRead') {
+      if (store.articleGroupBy !== 'feed' && store.viewScopedFeedIds() !== null) return;
       try {
         const direction: RelativeReadDirection = action === 'markAboveAsRead' ? 'above' : 'below';
 

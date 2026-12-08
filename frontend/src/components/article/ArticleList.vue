@@ -29,6 +29,8 @@ import {
 } from '@/utils/articleGrouping';
 import { formatCalendarDate } from '@/utils/date';
 import ArticleItem from './ArticleItem.vue';
+import SocialPostItem from './SocialPostItem.vue';
+import ImageViewer from '../common/ImageViewer.vue';
 import ArticleCardItem from './ArticleCardItem.vue';
 import ArticleTableRow from './ArticleTableRow.vue';
 import { parseArticleTableColumns } from '@/utils/articleTable';
@@ -92,6 +94,8 @@ const hasScrolledToBottom = ref(false);
 const layoutMode = computed(() => settings.value.layout_mode || 'normal');
 const isCardMode = computed(() => layoutMode.value === 'card');
 const isTableMode = computed(() => layoutMode.value === 'table');
+// The Social view replaces the configured layout with a full-width timeline.
+const isSocialTimeline = computed(() => store.isSocialTimeline);
 const tableColumns = computed(() => parseArticleTableColumns(settings.value.article_table_columns));
 
 async function scrollPendingFeedArticleIntoView(): Promise<void> {
@@ -215,7 +219,7 @@ function handleSearchClear() {
   }
 }
 
-const { showArticleContextMenu } = useArticleActions(
+const { showArticleContextMenu, handleArticleAction } = useArticleActions(
   t,
   defaultViewMode,
   async () => {
@@ -225,6 +229,16 @@ const { showArticleContextMenu } = useArticleActions(
   preserveRelativeReadPosition
 );
 const { onContextMenu: showSelectionContextMenu } = useArticleSelectionMenu(listRef);
+
+// Image viewer for pictures opened from timeline posts.
+const timelineViewer = ref<{ images: string[]; index: number } | null>(null);
+
+function handleSocialAction(article: Article, action: string): void {
+  void handleArticleAction(action, article, async () => {
+    await store.fetchUnreadCounts();
+    await store.fetchFilterCounts();
+  });
+}
 
 function handleArticleContextMenu(event: MouseEvent, article: Article): void {
   if (showingPrevious.value || selectionMode.value) {
@@ -426,9 +440,11 @@ const {
   // Grid row boundaries and grouped/table headers need layout-specific
   // virtualization. Preserve those layouts until that support is available.
   enabled: computed(
-    () => !isCardMode.value && !isTableMode.value && resultGroupBy.value === 'none'
+    () =>
+      (isSocialTimeline.value || (!isCardMode.value && !isTableMode.value)) &&
+      resultGroupBy.value === 'none'
   ),
-  layoutKey: layoutMode,
+  layoutKey: computed(() => (isSocialTimeline.value ? 'social' : layoutMode.value)),
 });
 const groupStarts = computed(() =>
   articleGroupStarts(displayedArticles.value, resultGroupBy.value)
@@ -944,8 +960,8 @@ function selectArticle(article: Article, event: MouseEvent): void {
     return;
   }
 
-  // Card mode: open in modal instead of side panel
-  if (isCardMode.value) {
+  // Card mode and the social timeline have no reading pane: open in a modal
+  if (isCardMode.value || isSocialTimeline.value) {
     openCardModal(article);
     return;
   }
@@ -1353,7 +1369,11 @@ async function reloadArticleOrder(): Promise<void> {
     :aria-busy="store.isLoading || isFilterLoading"
     :class="[
       'article-list flex flex-col w-full border-r border-border bg-bg-primary shrink-0 h-full',
-      { 'card-mode': isCardMode, 'table-mode': isTableMode },
+      {
+        'card-mode': isCardMode && !isSocialTimeline,
+        'table-mode': isTableMode && !isSocialTimeline,
+        'social-mode': isSocialTimeline,
+      },
     ]"
   >
     <div class="border-b border-border bg-bg-primary px-2 sm:px-4">
@@ -1670,8 +1690,38 @@ async function reloadArticleOrder(): Promise<void> {
           aria-hidden="true"
         />
 
+        <!-- Social view: timeline with full posts -->
+        <div
+          v-if="isSocialTimeline"
+          class="social-timeline"
+          role="feed"
+          :aria-label="articleListTitle"
+          :aria-busy="store.isLoading"
+        >
+          <template v-for="article in windowItems" :key="article.id">
+            <h4 v-if="groupStarts.has(article.id)" class="social-timeline__group">
+              {{ groupLabel(article) }}
+            </h4>
+            <SocialPostItem
+              :article="article"
+              :disabled="showingPrevious"
+              :is-active="
+                cardModalArticle?.id === article.id || store.currentArticleId === article.id
+              "
+              :selection-mode="selectionMode"
+              :selected="selectedArticleIds.has(article.id)"
+              @click="selectArticle(article, $event)"
+              @contextmenu="(e) => handleArticleContextMenu(e, article)"
+              @observe-element="(element) => observeListArticle(element, article.id)"
+              @hover-mark-as-read="handleHoverMarkAsRead"
+              @action="(action) => handleSocialAction(article, action)"
+              @open-images="(images, index) => (timelineViewer = { images, index })"
+            />
+          </template>
+        </div>
+
         <table
-          v-if="isTableMode"
+          v-else-if="isTableMode"
           class="article-table w-full table-fixed border-collapse"
           :aria-label="articleListTitle"
         >
@@ -1809,6 +1859,16 @@ async function reloadArticleOrder(): Promise<void> {
     </div>
   </section>
 
+  <Teleport to="body">
+    <ImageViewer
+      v-if="timelineViewer"
+      :src="timelineViewer.images[timelineViewer.index]"
+      :images="timelineViewer.images"
+      :initial-index="timelineViewer.index"
+      @close="timelineViewer = null"
+    />
+  </Teleport>
+
   <!-- Card Mode Article Modal -->
   <ArticleDetailModal
     v-if="showCardModal && cardModalArticle"
@@ -1874,6 +1934,34 @@ async function reloadArticleOrder(): Promise<void> {
   .article-list {
     width: min(var(--article-list-width, 400px), max(280px, calc(100% - 280px)));
   }
+}
+
+/* Social timeline: full width list, centred column of posts */
+.article-list.social-mode {
+  @apply flex-1;
+  width: auto !important;
+  max-width: none !important;
+  border-right: none;
+}
+
+.social-timeline {
+  width: 100%;
+  max-width: 40rem;
+  margin-inline: auto;
+  border-inline: 1px solid var(--line-subtle);
+  min-height: 100%;
+}
+
+.social-timeline__group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line-subtle);
+  background-color: var(--bg-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 /* Card mode: full width, no max-width restriction */
