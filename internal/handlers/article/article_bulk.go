@@ -105,70 +105,21 @@ func HandleGetFilterCounts(h *core.Handler, w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Get unread counts per feed
-	unreadCounts, err := h.DB.GetUnreadCountsForAllFeeds()
+	counts, err := h.DB.GetFilterCountsForAllFeeds(r.Context())
 	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting unread counts: %v", err)
-		response.Error(w, err, http.StatusInternalServerError)
-		return
-	}
-
-	// Get favorite counts per feed
-	favoriteCounts, err := h.DB.GetFavoriteCountsForAllFeeds()
-	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting favorite counts: %v", err)
-		response.Error(w, err, http.StatusInternalServerError)
-		return
-	}
-
-	// Get favorite AND unread counts per feed
-	favoriteUnreadCounts, err := h.DB.GetFavoriteUnreadCountsForAllFeeds()
-	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting favorite unread counts: %v", err)
-		response.Error(w, err, http.StatusInternalServerError)
-		return
-	}
-
-	// Get read_later counts per feed
-	readLaterCounts, err := h.DB.GetReadLaterCountsForAllFeeds()
-	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting read_later counts: %v", err)
-		response.Error(w, err, http.StatusInternalServerError)
-		return
-	}
-
-	// Get read_later AND unread counts per feed
-	readLaterUnreadCounts, err := h.DB.GetReadLaterUnreadCountsForAllFeeds()
-	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting read_later unread counts: %v", err)
-		response.Error(w, err, http.StatusInternalServerError)
-		return
-	}
-
-	// Get image mode counts per feed
-	imageCounts, err := h.DB.GetImageModeCountsForAllFeeds()
-	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting image counts: %v", err)
-		response.Error(w, err, http.StatusInternalServerError)
-		return
-	}
-
-	// Get image unread counts per feed
-	imageUnreadCounts, err := h.DB.GetImageUnreadCountsForAllFeeds()
-	if err != nil {
-		log.Printf("[HandleGetFilterCounts] ERROR getting image unread counts: %v", err)
+		log.Printf("[HandleGetFilterCounts] ERROR getting filter counts: %v", err)
 		response.Error(w, err, http.StatusInternalServerError)
 		return
 	}
 
 	resp := map[string]interface{}{
-		"unread":            unreadCounts,
-		"favorites":         favoriteCounts,
-		"favorites_unread":  favoriteUnreadCounts,
-		"read_later":        readLaterCounts,
-		"read_later_unread": readLaterUnreadCounts,
-		"images":            imageCounts,
-		"images_unread":     imageUnreadCounts,
+		"unread":            counts.Unread,
+		"favorites":         counts.Favorites,
+		"favorites_unread":  counts.FavoritesUnread,
+		"read_later":        counts.ReadLater,
+		"read_later_unread": counts.ReadLaterUnread,
+		"images":            counts.Images,
+		"images_unread":     counts.ImagesUnread,
 	}
 
 	response.JSON(w, resp)
@@ -341,7 +292,7 @@ func HandleClearReadLater(h *core.Handler, w http.ResponseWriter, r *http.Reques
 // @Accept       json
 // @Produce      json
 // @Success      200  {string}  string  "Refresh started successfully"
-// @Router       /articles/refresh [post]
+// @Router       /refresh [post]
 func HandleRefresh(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	// Mark progress as running before starting goroutine
 	// This ensures the frontend immediately sees is_running=true

@@ -16,6 +16,7 @@ import XPathConfig from './parts/XPathConfig.vue';
 import EmailConfig from './parts/EmailConfig.vue';
 import CategorySelector from './parts/CategorySelector.vue';
 import TagSelector from './parts/TagSelector.vue';
+import FeedViewSelector, { type FeedViewChoice } from './parts/FeedViewSelector.vue';
 import FeedContentOptions from './parts/FeedContentOptions.vue';
 import AdvancedSettings from './parts/AdvancedSettings.vue';
 import { useAppStore } from '@/stores/app';
@@ -245,6 +246,23 @@ function insertRSSHubPrefix() {
   void nextTick(() => urlField.value?.focus());
 }
 
+// View the feed is shown in: automatic, or a manual choice (feed_view_overrides).
+const initialViewChoice: FeedViewChoice = (() => {
+  if (!props.feed) return 'auto';
+  const info = store.feedViewInfo.get(props.feed.id);
+  return info?.source === 'manual' ? info.view : 'auto';
+})();
+const viewChoice = ref<FeedViewChoice>(initialViewChoice);
+
+async function saveViewChoice(feedId: number | undefined): Promise<void> {
+  if (!feedId || viewChoice.value === initialViewChoice) return;
+  const ok = await store.setFeedViewOverride(
+    feedId,
+    viewChoice.value === 'auto' ? null : viewChoice.value
+  );
+  if (!ok) window.showToast(t('common.errors.savingSettings'), 'error');
+}
+
 async function submit() {
   if (isSubmitting.value || !isFormValid.value) {
     return;
@@ -340,10 +358,12 @@ async function submit() {
     if (res.ok) {
       if (props.mode === 'add') {
         const result = await res.json().catch(() => ({}));
+        await saveViewChoice(result.feed_id);
         emit('added', result.feed_id);
         resetForm();
         window.showToast(t('modal.feed.feedAddedSuccess'), 'success');
       } else {
+        await saveViewChoice(props.feed?.id);
         emit('updated');
         window.showToast(t('modal.feed.feedUpdatedSuccess'), 'success');
       }
@@ -553,6 +573,12 @@ const submitButtonText = computed(() => {
           </div>
           <TagSelector :selected-tags="selectedTags" @update:selected-tags="selectedTags = $event" />
         </div>
+        <FeedViewSelector
+          v-model="viewChoice"
+          :url="feedType === 'url' || feedType === 'xpath' ? url : ''"
+          :is-image-mode="isImageMode"
+          :feed-id="feed?.id"
+        />
       </section>
 
       <!-- Advanced Settings Toggle -->

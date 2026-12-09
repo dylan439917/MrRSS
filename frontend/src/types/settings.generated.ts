@@ -34,6 +34,7 @@ export interface SettingsData {
   content_font_family: string;
   content_font_size: number;
   content_line_height: string;
+  content_width: string;
   custom_css_file: string;
   custom_translation_body_template: string;
   custom_translation_enabled: boolean;
@@ -51,6 +52,7 @@ export interface SettingsData {
   default_view_mode: string;
   feed_drawer_expanded: boolean;
   feed_drawer_pinned: boolean;
+  feed_view_overrides: string;
   freshrss_api_password: string;
   freshrss_auto_sync_interval: number;
   freshrss_enabled: boolean;

@@ -21,6 +21,7 @@ interface TreeData {
 export function useSidebar() {
   const store = useAppStore();
   const contentOptionsFeed = ref<Feed | null>(null);
+  const viewChoiceFeed = ref<Feed | null>(null);
   const { compareFeeds, isPinned, togglePin } = useSidebarSort();
   const { settings } = useSettings();
   const { t } = useI18n();
@@ -222,6 +223,10 @@ export function useSidebar() {
 
   // Feed actions
   async function handleFeedAction(action: string, feed: Feed): Promise<void> {
+    if (action === 'chooseView') {
+      viewChoiceFeed.value = feed;
+      return;
+    }
     if (action === 'contentOptions') {
       contentOptionsFeed.value = feed;
       return;
@@ -395,6 +400,11 @@ export function useSidebar() {
       action: 'contentOptions',
       icon: 'PhArticle',
     });
+    items.push({
+      label: t('sidebar.view.showAs'),
+      action: 'chooseView',
+      icon: 'PhSquaresFour',
+    });
 
     // Only add edit and delete options for non-FreshRSS feeds
     if (!feed.is_freshrss_source) {
@@ -440,7 +450,22 @@ export function useSidebar() {
         if (!confirmed) return;
       }
       const category = categoryName === 'uncategorized' ? '' : categoryName;
-      if (await store.markAllAsRead(undefined, category)) {
+      // Inside a view only the category's feeds of that view are listed.
+      const marked =
+        store.currentView === 'all'
+          ? await store.markAllAsRead(undefined, category)
+          : await store.markFeedsAsRead(
+              store.feeds
+                .filter(
+                  (feed) =>
+                    store.feedViews.get(feed.id) === store.currentView &&
+                    (category === ''
+                      ? !feed.category
+                      : feed.category === category || feed.category.startsWith(`${category}/`))
+                )
+                .map((feed) => feed.id)
+            );
+      if (marked) {
         window.showToast(t('article.action.markedAllAsRead'), 'success');
       } else {
         window.showToast(t('article.action.batchReadUpdateFailed'), 'error');
@@ -573,12 +598,15 @@ export function useSidebar() {
           action: 'dissolve',
           icon: 'PhFolderMinus',
         });
-      items.push({
-        label: t('sidebar.categoryActions.unsubscribe'),
-        action: 'unsubscribeCategory',
-        icon: 'PhTrash',
-        danger: true,
-      });
+      // A view shows only part of a category; unsubscribing from all of it
+      // there would delete feeds the user cannot see.
+      if (store.currentView === 'all')
+        items.push({
+          label: t('sidebar.categoryActions.unsubscribe'),
+          action: 'unsubscribeCategory',
+          icon: 'PhTrash',
+          danger: true,
+        });
     }
 
     window.dispatchEvent(
@@ -635,6 +663,7 @@ export function useSidebar() {
 
   return {
     contentOptionsFeed,
+    viewChoiceFeed,
     tree,
     categoryUnreadCounts,
     feedUnreadCounts,

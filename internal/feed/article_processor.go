@@ -126,6 +126,7 @@ func (f *Fetcher) processArticles(feed models.Feed, items []*gofeed.Item) []*Art
 			ImageURL:              imageURL,
 			AudioURL:              audioURL,
 			VideoURL:              videoURL,
+			Duration:              extractMediaDuration(item),
 			PublishedAt:           published,
 			HasValidPublishedTime: hasValidPublishedTime,
 			TranslatedTitle:       translatedTitle,

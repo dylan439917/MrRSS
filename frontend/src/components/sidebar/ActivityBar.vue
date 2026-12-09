@@ -1,26 +1,16 @@
 <script setup lang="ts">
 import { withShortcut } from '@/composables/ui/shortcutBindings';
-import {
-  PhListDashes,
-  PhSquaresFour,
-  PhTray,
-  PhStar,
-  PhClockCountdown,
-  PhImages,
-  PhPlus,
-  PhGear,
-  PhSidebar,
-} from '@phosphor-icons/vue';
-import { ref, onMounted } from 'vue';
+import { PhPlus, PhGear, PhSidebar } from '@phosphor-icons/vue';
 import { useAppStore } from '@/stores/app';
 import { useI18n } from 'vue-i18n';
-import { useArticleFilter } from '@/composables/article/useArticleFilter';
 import { useSettings } from '@/composables/core/useSettings';
+import { useSmartLists } from '@/composables/ui/useSmartLists';
+import SidebarViewSwitcher from './SidebarViewSwitcher.vue';
 
 const store = useAppStore();
 const { t } = useI18n();
-const { clearAllFilters } = useArticleFilter();
 const { settings } = useSettings();
+const { items: navItems, isActive, select } = useSmartLists();
 
 interface Props {
   isFeedListExpanded: boolean;
@@ -29,93 +19,10 @@ interface Props {
 defineProps<Props>();
 
 const emit = defineEmits<{
-  'select-filter': [filterType: string];
   'add-feed': [];
   settings: [];
   'toggle-feed-drawer': [];
 }>();
-
-interface NavItem {
-  id: string;
-  icon: any;
-  label: string;
-  activeIcon?: any;
-  shortcut?: (keyof import('@/composables/ui/shortcutBindings').KeyboardShortcuts)[];
-  filterType: 'all' | 'unread' | 'favorites' | 'readLater' | 'imageGallery';
-}
-
-const navItems: NavItem[] = [
-  {
-    id: 'all',
-    shortcut: ['goToAllArticles'],
-    icon: PhListDashes,
-    activeIcon: PhSquaresFour,
-    label: t('sidebar.activity.allArticles'),
-    filterType: 'all',
-  },
-  {
-    id: 'unread',
-    shortcut: ['goToUnread', 'toggleUnreadFilter'],
-    icon: PhTray,
-    label: t('sidebar.feedList.unread'),
-    filterType: 'unread',
-  },
-  {
-    id: 'favorites',
-    shortcut: ['goToFavorites', 'toggleFavoritesFilter'],
-    icon: PhStar,
-    label: t('sidebar.activity.favorites'),
-    filterType: 'favorites',
-  },
-  {
-    id: 'readLater',
-    shortcut: ['goToReadLater', 'toggleReadLaterFilter'],
-    icon: PhClockCountdown,
-    label: t('sidebar.activity.readLater'),
-    filterType: 'readLater',
-  },
-  {
-    id: 'imageGallery',
-    icon: PhImages,
-    label: t('sidebar.activity.imageGallery'),
-    filterType: 'imageGallery',
-  },
-];
-
-// Check if image gallery feature is enabled
-const imageGalleryEnabled = ref(false);
-
-async function loadImageGallerySetting() {
-  try {
-    const res = await fetch('/api/settings');
-    if (res.ok) {
-      const data = await res.json();
-      imageGalleryEnabled.value = data.image_gallery_enabled === 'true';
-    }
-  } catch (e) {
-    console.error('Failed to load settings:', e);
-  }
-}
-
-onMounted(async () => {
-  await loadImageGallerySetting();
-
-  // Listen for settings changes
-  window.addEventListener('image-gallery-setting-changed', (e: Event) => {
-    const customEvent = e as CustomEvent;
-    imageGalleryEnabled.value = customEvent.detail.enabled;
-  });
-});
-
-function handleNavClick(item: NavItem) {
-  // Clear any active saved filters when clicking main filter buttons
-  clearAllFilters();
-  store.setFilter(item.filterType);
-  emit('select-filter', item.filterType);
-
-  // Don't auto-expand feed panel when clicking nav items
-  // Only expand when clicking the Feed button
-}
 </script>
 
 <template>
@@ -129,25 +36,23 @@ function handleNavClick(item: NavItem) {
       <TransitionGroup name="nav-item">
         <button
           v-for="item in navItems"
-          v-show="item.id !== 'imageGallery' || imageGalleryEnabled"
           :key="item.id"
           :class="[
             'relative flex items-center justify-center text-text-secondary flex-shrink-0 transition-all hover:text-accent',
-            store.currentFilter === item.filterType ? 'text-accent' : '',
+            isActive(item.id) ? 'text-accent' : '',
           ]"
           style="width: 44px; height: 44px"
+          :aria-label="item.label"
+          :aria-current="isActive(item.id) ? 'page' : undefined"
           :title="item.shortcut ? withShortcut(item.label, item.shortcut) : item.label"
-          @click="handleNavClick(item)"
+          @click="select(item.id)"
         >
           <!-- Icon -->
           <component
-            :is="store.currentFilter === item.filterType ? item.activeIcon || item.icon : item.icon"
+            :is="isActive(item.id) ? item.activeIcon || item.icon : item.icon"
             :size="24"
-            :weight="store.currentFilter === item.filterType ? 'fill' : 'regular'"
-            :class="[
-              store.currentFilter === item.filterType ? 'text-accent' : '',
-              'transition-colors',
-            ]"
+            :weight="isActive(item.id) ? 'fill' : 'regular'"
+            :class="[isActive(item.id) ? 'text-accent' : '', 'transition-colors']"
           />
 
           <!-- Unread Badge (only for 'all' button) -->
@@ -159,6 +64,8 @@ function handleNavClick(item: NavItem) {
           </span>
         </button>
       </TransitionGroup>
+      <div class="my-1 h-px w-6 shrink-0 bg-line-strong" aria-hidden="true"></div>
+      <SidebarViewSwitcher orientation="vertical" />
     </div>
 
     <!-- Bottom Actions -->

@@ -31,9 +31,28 @@ Server data defaults to `./data` relative to the working directory. Use `--data-
 
 服务端数据默认保存在启动工作目录下的 `./data`，可通过 `--data-dir 路径` 或 `MRRSS_DATA_DIR` 指定位置，详见[自定义数据目录](../DATA_DIRECTORY.md)。重启时请保持目录一致。它不会自动共享或同步桌面版数据库；原生文件对话框、窗口控制也不是浏览器功能。
 
-The example binds to loopback. Network deployment needs controlled access to the entire reader and API; this server does not provide a user login. See the [API reference](swagger.json).
+## Access token / 访问令牌
 
-以上示例仅监听本机。向网络开放时应对整个阅读器和 API 配置访问控制；服务端没有用户登录功能。接口见 [API 文档](swagger.json)。
+The server listens on `127.0.0.1` unless `--host` says otherwise; pass `--host 0.0.0.0` to accept connections from other devices (the Docker image does). Either way, the reader and every API endpoint except `/api/version` require an access token, because the API returns stored credentials such as AI keys and reader passwords and can change every setting.
+
+服务端默认只监听 `127.0.0.1`；需要让其他设备访问时，加上 `--host 0.0.0.0`（Docker 镜像已经这样设置）。无论监听哪个地址，阅读器和除 `/api/version` 以外的所有接口都需要访问令牌：接口会返回已保存的 AI 密钥、阅读服务密码等凭据，并且可以修改所有设置。
+
+- **Where the token comes from / 令牌来源**: the `MRRSS_API_TOKEN` environment variable (at least 16 characters) if set; otherwise a random token generated on first start and kept in `api_token` in the data directory (readable only by its owner). The server prints the token when it starts, so `docker logs` shows it. Delete `api_token` and restart to replace it; existing sign-ins end.
+  若设置了环境变量 `MRRSS_API_TOKEN`（至少 16 个字符）就使用它；否则首次启动时随机生成，保存在数据目录的 `api_token` 文件中（仅所有者可读）。服务端启动时会打印令牌，`docker logs` 中也能看到。删除 `api_token` 后重启即可更换令牌，已有的登录会失效。
+- **Browsers / 浏览器**: opening the server leads to `/login`. After signing in, the browser keeps an HttpOnly, SameSite=Strict cookie for 30 days. Sign-in is limited to 10 failed attempts per address every 10 minutes.
+  打开服务端会先进入 `/login`。登录后浏览器保存一个 HttpOnly、SameSite=Strict 的 Cookie，有效期 30 天。同一地址 10 分钟内最多允许 10 次失败的登录。
+- **Scripts and agents / 脚本与智能体**: send `Authorization: Bearer <token>`:
+  请求时带上 `Authorization: Bearer <令牌>`：
+
+  ```sh
+  curl -H "Authorization: Bearer $MRRSS_API_TOKEN" http://127.0.0.1:1234/api/feeds
+  ```
+- **Behind your own authentication / 已有认证的反向代理**: `--no-auth` turns the token off. Use it only when a proxy in front of the server already authenticates every request; the server logs a warning.
+  `--no-auth` 会关闭令牌验证。仅在前面的反向代理已经对每个请求做了认证时使用，服务端会打印警告。
+
+Serve the reader over HTTPS when it is reachable beyond your own computer, so the token and cookie are not sent in clear text. See the [API reference](swagger.json).
+
+服务端可以从本机以外访问时，请通过 HTTPS 提供，避免令牌和 Cookie 以明文传输。接口见 [API 文档](swagger.json)。
 
 ## Updates / 更新
 

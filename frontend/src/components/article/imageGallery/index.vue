@@ -91,7 +91,7 @@ const galleryTitle = computed(() => {
   if (category.value !== null) {
     return category.value || t('sidebar.feedList.uncategorized');
   }
-  return t('sidebar.activity.imageGallery');
+  return store.isPicturesGallery ? t('sidebar.view.pictures') : t('sidebar.activity.imageGallery');
 });
 
 // Find current article index in articles array
@@ -423,11 +423,31 @@ async function refreshFeeds(): Promise<void> {
   }
 }
 
+/**
+ * Marks what the gallery shows as read: the Pictures view's feeds, or the
+ * image-mode feeds of the current selection. Never every feed.
+ */
 async function markAllGalleryRead(): Promise<void> {
-  await store.markAllAsRead(
-    feedId.value || undefined,
-    feedId.value ? undefined : (category.value ?? undefined)
-  );
+  const viewFeedIds = store.galleryFeedIds();
+  if (viewFeedIds !== null) {
+    await store.markFeedsAsRead(viewFeedIds);
+  } else if (feedId.value) {
+    await store.markAllAsRead(feedId.value);
+  } else {
+    const selected = category.value;
+    await store.markFeedsAsRead(
+      store.feeds
+        .filter((feed) => {
+          if (!feed.is_image_mode) return false;
+          if (selected === null) return true;
+          const path = feed.category || '';
+          return selected === ''
+            ? path === ''
+            : path === selected || path.startsWith(`${selected}/`);
+        })
+        .map((feed) => feed.id)
+    );
+  }
   await galleryData.refresh();
 }
 
@@ -499,6 +519,18 @@ watch(
     masonryLayout.calculateColumns();
   },
   { flush: 'post' }
+);
+
+// In the Pictures view, refetch when the view's feeds or the All/Unread list change.
+watch(
+  () => [JSON.stringify(store.galleryFeedIds()), store.currentFilter],
+  async (next, previous) => {
+    if (JSON.stringify(next) === JSON.stringify(previous)) return;
+    closeImageViewer();
+    await galleryData.refresh();
+    await nextTick();
+    masonryLayout.calculateColumns();
+  }
 );
 
 // Watch for showOnlyUnread changes and refetch

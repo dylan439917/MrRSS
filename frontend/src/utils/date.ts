@@ -2,6 +2,19 @@
  * Date formatting utilities for MrRSS
  */
 
+// Creating an Intl.DateTimeFormat is far slower than using one, and long
+// lists format hundreds of dates on every render.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function dateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions = {}) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 export interface DateFormatPreferences {
   date_format?: string;
   time_format?: string;
@@ -22,7 +35,7 @@ export function formatCalendarDate(date: Date, locale: string, format?: string):
     case 'dd.mm.yyyy':
       return `${day}.${month}.${year}`;
     default:
-      return date.toLocaleDateString(locale);
+      return dateTimeFormat(locale).format(date);
   }
 }
 
@@ -61,7 +74,7 @@ export function formatDate(
         const day = date.getDate();
         return `${year}年${month}月${day}日`;
       } else {
-        return date.toLocaleDateString(locale);
+        return dateTimeFormat(locale).format(date);
       }
     }
 
@@ -98,7 +111,7 @@ export function formatDate(
       const day = date.getDate();
       return `${year}年${month}月${day}日`;
     } else {
-      return date.toLocaleDateString(locale);
+      return dateTimeFormat(locale).format(date);
     }
   } catch {
     return '';
@@ -123,9 +136,9 @@ export function formatExactDateTime(
     if (preferences.time_format === '12h') timeOptions.hourCycle = 'h12';
     if (preferences.time_format === '24h') timeOptions.hourCycle = 'h23';
     if (preferences.date_format && preferences.date_format !== 'locale') {
-      return `${formatCalendarDate(date, locale, preferences.date_format)} ${new Intl.DateTimeFormat(locale, timeOptions).format(date)}`;
+      return `${formatCalendarDate(date, locale, preferences.date_format)} ${dateTimeFormat(locale, timeOptions).format(date)}`;
     }
-    return new Intl.DateTimeFormat(locale, {
+    return dateTimeFormat(locale, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -161,7 +174,7 @@ export function formatRelativeTime(
       return `${year}年${month}月${day}日`;
     } else {
       // English format: "12/8/2023" (using locale's default format)
-      return date.toLocaleDateString('en-US');
+      return dateTimeFormat('en-US').format(date);
     }
   } catch {
     return t('common.time.never');

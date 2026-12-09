@@ -333,6 +333,14 @@ export const settingsSearchTerms: Readonly<Record<string, readonly string[]>> = 
     'body text size',
     'reading font size',
   ],
+  'setting.typography.contentWidth': [
+    '版心',
+    '行太长',
+    '正文太宽',
+    'line length',
+    'text too wide',
+    'column width',
+  ],
   'setting.typography.contentLineHeight': [
     '行间距',
     '行距',

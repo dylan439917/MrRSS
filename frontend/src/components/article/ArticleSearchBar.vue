@@ -87,10 +87,22 @@ function handleKeyDown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => window.addEventListener('article-feed-selected', clearSearch));
+// The command palette hands over a query to search for.
+function onSearchRequest(event: Event) {
+  const requested = (event as CustomEvent<{ query?: string }>).detail?.query;
+  if (typeof requested !== 'string') return;
+  searchQuery.value = requested;
+  document.querySelector<HTMLInputElement>('[data-search-input]')?.focus();
+}
+
+onMounted(() => {
+  window.addEventListener('article-feed-selected', clearSearch);
+  window.addEventListener('search-articles', onSearchRequest);
+});
 onBeforeUnmount(() => {
   cancelPendingSearch();
   window.removeEventListener('article-feed-selected', clearSearch);
+  window.removeEventListener('search-articles', onSearchRequest);
 });
 </script>
 

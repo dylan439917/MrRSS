@@ -93,7 +93,7 @@
 .prose h1 {
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 2.25em;
+  font-size: 1.75em;
   line-height: 1.3;
   margin-top: 0;
   margin-bottom: 0.8888889em;
@@ -103,17 +103,17 @@
 .prose h2 {
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 1.875em;
-  line-height: 1.3333333;
-  margin-top: 2em;
-  margin-bottom: 1em;
+  font-size: 1.45em;
+  line-height: 1.35;
+  margin-top: 1.9em;
+  margin-bottom: 0.7em;
   letter-spacing: -0.02em;
 }
 
 .prose h3 {
   color: var(--text-primary);
   font-weight: 600;
-  font-size: 1.5em;
+  font-size: 1.22em;
   line-height: 1.4;
   margin-top: 1.6em;
   margin-bottom: 0.6em;
@@ -123,7 +123,7 @@
 .prose h4 {
   color: var(--text-primary);
   font-weight: 600;
-  font-size: 1.25em;
+  font-size: 1.08em;
   line-height: 1.5;
   margin-top: 1.5em;
   margin-bottom: 0.5em;
@@ -132,7 +132,7 @@
 .prose h5 {
   color: var(--text-primary);
   font-weight: 600;
-  font-size: 1.125em;
+  font-size: 1em;
   line-height: 1.5555556;
   margin-top: 1.5em;
   margin-bottom: 0.5em;
@@ -194,15 +194,12 @@
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   margin: 1.5em auto;
-  cursor: pointer;
+  cursor: zoom-in;
   /* Keep the image at the same brightness when hover changes its compositing. */
   dynamic-range-limit: standard;
-  transition: box-shadow 0.3s ease-in-out;
-  box-shadow:
-    0 4px 6px -1px rgba(0, 0, 0, 0.1),
-    0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 /* Only treat very small images as inline (emojis, icons) */
@@ -231,24 +228,19 @@
 }
 
 .prose img:hover {
-  box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.1),
-    0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  opacity: 0.92;
 }
 
 .prose pre {
   background-color: var(--code-bg-color);
   padding: 1em 1.25em;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   overflow-x: auto;
   overflow-y: hidden;
   margin: 1.5em 0;
   border: 1px solid var(--code-border-color);
-  font-size: 0.875em;
-  line-height: 1.7;
-  box-shadow:
-    0 1px 3px 0 rgba(0, 0, 0, 0.1),
-    0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  font-size: 0.85em;
+  line-height: 1.65;
   position: relative;
   /* Better text rendering */
   -webkit-font-smoothing: auto;
@@ -256,10 +248,10 @@
   /* Tab size for proper indentation */
   -moz-tab-size: 2;
   tab-size: 2;
-  /* Allow code to wrap instead of horizontal scroll */
-  white-space: pre-wrap;
-  word-break: break-all;
-  overflow-wrap: anywhere;
+  /* Keep code lines and indentation intact; long lines scroll sideways. */
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
   /* Scrollbar styling */
   scrollbar-width: thin;
   scrollbar-color: var(--border-color) transparent;
@@ -296,11 +288,12 @@
     'Courier New', monospace;
   line-height: inherit;
   display: block;
-  max-width: 100%;
-  /* Allow code to wrap */
-  white-space: pre-wrap;
-  word-break: break-all;
-  overflow-wrap: anywhere;
+  /* Width follows the longest line so <pre> can scroll it. */
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 /* Highlighted code block styling */
@@ -313,17 +306,17 @@
 .prose code {
   color: var(--text-primary);
   background-color: var(--code-bg-color);
-  padding: 0.2em 0.4em;
-  border-radius: 0.25rem;
+  padding: 0.15em 0.4em;
+  border-radius: var(--radius-xs);
   font-size: 0.85em;
   font-weight: 500;
-  border: 1px solid var(--code-border-color);
+  border: 1px solid color-mix(in srgb, var(--code-border-color) 60%, transparent);
   font-family:
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono',
     'Courier New', monospace;
-  /* Allow inline code to wrap if too long */
+  /* Long identifiers wrap only where they must */
   white-space: normal;
-  word-break: break-all;
+  word-break: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
 }
@@ -333,21 +326,16 @@
 .prose li code,
 .prose td code {
   white-space: normal;
-  word-break: break-all;
+  word-break: normal;
   overflow-wrap: anywhere;
 }
 
 .prose blockquote {
-  border-left: 4px solid var(--accent-color);
-  padding-left: 1.25em;
-  padding-right: 1.25em;
-  padding-top: 0.75em;
-  padding-bottom: 0.75em;
+  border-left: 3px solid var(--line-strong);
+  padding: 0.125em 0 0.125em 1.1em;
   margin: 1.5em 0;
-  font-style: italic;
+  font-style: normal;
   color: var(--text-secondary);
-  background-color: var(--bg-secondary);
-  border-radius: 0 0.5rem 0.5rem 0;
 }
 
 .prose blockquote p {
@@ -831,27 +819,44 @@
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 2em 0;
+  margin: 1.75em 0;
   font-size: 0.875em;
   line-height: 1.5;
   border: 1px solid var(--border-color);
-  border-radius: 0.5rem;
-  overflow: hidden;
-  box-shadow:
-    0 1px 3px 0 rgba(0, 0, 0, 0.1),
-    0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  border-radius: var(--radius-lg);
+}
+
+/* Added around every table by useArticleRendering. */
+.prose .table-scroll {
+  margin: 1.75em 0;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  scrollbar-width: thin;
+}
+
+.prose .table-scroll > table {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.prose .table-scroll th,
+.prose .table-scroll td {
+  /* Narrow columns would wrap every word; scroll instead. */
+  min-width: 6em;
 }
 
 .prose thead {
   background-color: var(--bg-secondary);
-  border-bottom: 2px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .prose th {
   background-color: var(--bg-secondary);
   font-weight: 600;
   color: var(--text-primary);
-  padding: 0.75em 1em;
+  padding: 0.6em 0.9em;
   text-align: left;
   border-right: 1px solid var(--border-color);
   border-bottom: 1px solid var(--border-color);
@@ -864,7 +869,7 @@
 }
 
 .prose td {
-  padding: 0.75em 1em;
+  padding: 0.6em 0.9em;
   border-right: 1px solid var(--border-color);
   border-bottom: 1px solid var(--table-stripe-color);
   text-align: left;
@@ -885,8 +890,7 @@
 }
 
 .prose tbody tr:hover {
-  background-color: var(--bg-tertiary);
-  transition: background-color 0.15s ease;
+  background-color: var(--surface-hover);
 }
 
 .prose tbody tr:nth-child(even) {
@@ -1087,9 +1091,7 @@
 
   .prose table {
     font-size: 0.8125em;
-    /* Smaller table text on mobile */
-    display: block;
-    overflow-x: auto;
+    /* Smaller table text on mobile; .table-scroll handles overflow. */
   }
 
   .prose th,
@@ -1347,4 +1349,68 @@
   .prose .katex {
     font-size: 1em;
   }
+}
+
+/* Code block frame added by useArticleRendering: language and copy button. */
+.prose .code-block {
+  margin: 1.5em 0;
+  overflow: hidden;
+  border: 1px solid var(--code-border-color);
+  border-radius: var(--radius-lg);
+  background-color: var(--code-bg-color);
+}
+
+.prose .code-block > pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.prose .code-block__header {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.5rem 0 0.875rem;
+  border-bottom: 1px solid var(--code-border-color);
+  font-family: var(--ui-font-family);
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--text-tertiary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.prose .code-block__lang {
+  font-family:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  text-transform: lowercase;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.prose .code-block__copy {
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.prose .code-block__copy:hover {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.prose .code-block__copy[data-state='copied'] {
+  color: var(--overlay-success);
+}
+
+.prose .code-block__copy[data-state='failed'] {
+  color: var(--overlay-danger);
 }

@@ -1,3 +1,31 @@
+<script lang="ts">
+// One `online` listener serves every icon: the sidebar can hold thousands.
+const retryOnOnline = new Set<() => void>();
+function notifyOnline() {
+  retryOnOnline.forEach((retry) => retry());
+}
+
+// Favicon address for a site address; parsing a URL per row is a noticeable
+// share of mounting a sidebar with a thousand feeds.
+const faviconCache = new Map<string, string>();
+function faviconFor(candidate: string): string {
+  let favicon = faviconCache.get(candidate);
+  if (favicon === undefined) {
+    favicon = '';
+    try {
+      const url = new URL(candidate);
+      if (['http:', 'https:'].includes(url.protocol))
+        favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url.hostname)}`;
+    } catch {
+      // Not a URL: the caller tries the next candidate.
+    }
+    if (faviconCache.size > 5000) faviconCache.clear();
+    faviconCache.set(candidate, favicon);
+  }
+  return favicon;
+}
+</script>
+
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { PhRss } from '@phosphor-icons/vue';
@@ -13,14 +41,8 @@ const sources = computed(() => {
   // Use the parsed website link for hosted feeds such as RSSHub.
   for (const candidate of [props.feed.link, props.feed.website_url, props.feed.url]) {
     if (!candidate) continue;
-    try {
-      const url = new URL(candidate);
-      if (!['http:', 'https:'].includes(url.protocol)) continue;
-      favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url.hostname)}`;
-      break;
-    } catch {
-      // Try the next website/feed URL.
-    }
+    favicon = faviconFor(candidate);
+    if (favicon) break;
   }
   return [...new Set([props.feed.image_url, favicon].filter((url): url is string => !!url))];
 });
@@ -44,8 +66,14 @@ function handleError(event: Event) {
 
 watch([() => props.feed.id, () => JSON.stringify(sources.value)], reset);
 watch(() => props.feed.last_updated || props.feed.last_fetched_at, retryFailed);
-onMounted(() => window.addEventListener('online', retryFailed));
-onUnmounted(() => window.removeEventListener('online', retryFailed));
+onMounted(() => {
+  if (retryOnOnline.size === 0) window.addEventListener('online', notifyOnline);
+  retryOnOnline.add(retryFailed);
+});
+onUnmounted(() => {
+  retryOnOnline.delete(retryFailed);
+  if (retryOnOnline.size === 0) window.removeEventListener('online', notifyOnline);
+});
 </script>
 
 <template>

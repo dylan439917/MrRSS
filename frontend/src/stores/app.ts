@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { useI18n } from 'vue-i18n';
-import { ref, computed, type Ref } from 'vue';
+import { ref, computed, watch, type Ref } from 'vue';
 import type {
   Article,
   Feed,
@@ -15,6 +15,20 @@ import { useSettings } from '@/composables/core/useSettings';
 import { parseArticleGroupBy, type ArticleGroupBy } from '@/utils/articleGrouping';
 import { clearArticleContentCache } from '@/utils/articleContentCache';
 import { updateRequestHeaders } from '@/utils/updateAuthorization';
+import {
+  isViewSelection,
+  parseViewOverrides,
+  resolveFeedView,
+  serializeViewOverrides,
+  VIEW_SELECTIONS,
+  type FeedMediaStats,
+  type FeedView,
+  type ResolvedFeedView,
+  type ViewSelection,
+} from '@/utils/feedView';
+
+// The articles API accepts at most this many feed IDs per request.
+const MAX_SCOPED_FEED_IDS = 1000;
 
 export function preserveSelectedArticle<T extends { id: number }>(
   freshArticles: T[],
@@ -154,6 +168,7 @@ export interface AppState {
   feedsLoadError: Ref<string | null>;
   unreadCounts: Ref<UnreadCounts>;
   currentFilter: Ref<Filter>;
+  currentView: Ref<ViewSelection>;
   currentFeedId: Ref<number | null>;
   currentCategory: Ref<string | null>;
   currentArticleId: Ref<number | null>;
@@ -176,6 +191,8 @@ export interface AppState {
 
 export interface AppActions {
   setFilter: (filter: Filter) => void;
+  setView: (view: ViewSelection) => void;
+  cycleView: (step: 1 | -1) => void;
   setFeed: (feedId: number) => void;
   selectFeedInArticleList: (feedId: number, articleId?: number) => void;
   setCategory: (category: string) => void;
@@ -184,6 +201,7 @@ export interface AppActions {
   fetchFeeds: () => Promise<void>;
   fetchUnreadCounts: () => Promise<void>;
   markAllAsRead: (feedId?: number, category?: string) => Promise<boolean>;
+  markFeedsAsRead: (feedIds: number[]) => Promise<boolean>;
   updateArticleSummary: (articleId: number, summary: string) => void;
   toggleTheme: () => void;
   setTheme: (preference: ThemePreference) => void;
@@ -216,6 +234,29 @@ export const useAppStore = defineStore('app', () => {
     feeds.value.forEach((feed) => map.set(feed.id, feed));
     return map;
   });
+  // Attachments of each feed's recent articles, used to recognise podcasts
+  // and video channels whose address gives no hint.
+  const feedMediaStats = ref<Record<number, FeedMediaStats>>({});
+  const viewOverrides = computed(() => parseViewOverrides(settingsRef.value.feed_view_overrides));
+  // View of each feed and why it was chosen.
+  const feedViewInfo = computed(() => {
+    const map = new Map<number, ResolvedFeedView>();
+    for (const feed of feeds.value) {
+      map.set(
+        feed.id,
+        resolveFeedView(feed, {
+          override: viewOverrides.value.get(feed.id),
+          stats: feedMediaStats.value[feed.id],
+        })
+      );
+    }
+    return map;
+  });
+  const feedViews = computed(() => {
+    const map = new Map<number, ViewSelection>();
+    feedViewInfo.value.forEach((info, id) => map.set(id, info.view));
+    return map;
+  });
   const tags = ref<Tag[]>([]);
   // Tag map for O(1) lookups - computed from tags array
   const tagMap = computed(() => {
@@ -228,11 +269,18 @@ export const useAppStore = defineStore('app', () => {
     feedCounts: {},
   });
   const currentFilter = ref<Filter>('all');
+  const storedView = localStorage.getItem('feedView');
+  const currentView = ref<ViewSelection>(isViewSelection(storedView) ? storedView : 'all');
   const currentFeedId = ref<number | null>(null);
   const currentCategory = ref<string | null>(null);
   const currentArticleId = ref<number | null>(null);
   const tempSelection = ref<TempSelection>({ feedId: null, category: null });
   const isLoading = ref<boolean>(false);
+  /** Why the last article request failed; null once one succeeds. */
+  const articlesError = ref<string | null>(null);
+  /** How the failed article request was made, so a retry can ask again. */
+  let failedArticlesRequest: { append: boolean; preserveExisting: boolean | 'navigation' } | null =
+    null;
   const page = ref<number>(1);
   const hasMore = ref<boolean>(true);
   const searchQuery = ref<string>('');
@@ -279,6 +327,173 @@ export const useAppStore = defineStore('app', () => {
     // Clear and reset will be handled by fetchArticles
     fetchArticles();
   }
+
+  function feedMatchesCategory(feed: Feed, category: string): boolean {
+    const feedCategory = feed.category || '';
+    if (category === '') return feedCategory === '';
+    return feedCategory === category || feedCategory.startsWith(`${category}/`);
+  }
+
+  /**
+   * Feed IDs the article list is limited to by the current view, or null when
+   * the view does not restrict it (All view, a selected feed, or the gallery).
+   */
+  function viewScopedFeedIds(): number[] | null {
+    if (currentView.value === 'all' || currentFilter.value === 'imageGallery') return null;
+    if (currentFeedId.value) return null;
+    const category = currentCategory.value;
+    // Without a feed or category selection the timeline hides feeds marked
+    // "hide from timeline"; the server only does that when no IDs are passed.
+    const respectTimelineHiding =
+      category === null && (currentFilter.value === 'all' || currentFilter.value === 'unread');
+    return feeds.value
+      .filter(
+        (feed) =>
+          feedViews.value.get(feed.id) === currentView.value &&
+          (category === null || feedMatchesCategory(feed, category)) &&
+          !(respectTimelineHiding && feed.hide_from_timeline)
+      )
+      .map((feed) => feed.id);
+  }
+
+  // The Social view reads as a timeline: full posts inline, no reading pane.
+  const isSocialTimeline = computed(
+    () => currentView.value === 'social' && currentFilter.value !== 'imageGallery'
+  );
+
+  // The Videos view shows a grid of video cards that open in a modal.
+  const isVideoGrid = computed(
+    () => currentView.value === 'videos' && currentFilter.value !== 'imageGallery'
+  );
+
+  // The Audio view lists episodes with play controls.
+  const isPodcastList = computed(
+    () => currentView.value === 'audio' && currentFilter.value !== 'imageGallery'
+  );
+  // Layouts that fill the main area and open articles in a modal.
+  const isWideLayout = computed(
+    () => isSocialTimeline.value || isVideoGrid.value || isPodcastList.value
+  );
+
+  // The Pictures view shows a masonry gallery. The gallery has no favorites
+  // or read-later filter, so those lists stay in the regular layout.
+  const isPicturesGallery = computed(
+    () =>
+      currentView.value === 'pictures' &&
+      (currentFilter.value === 'all' || currentFilter.value === 'unread')
+  );
+
+  /** Feeds the Pictures gallery shows, or null outside it. */
+  function galleryFeedIds(): number[] | null {
+    if (!isPicturesGallery.value) return null;
+    if (currentFeedId.value !== null) return [currentFeedId.value];
+    return viewScopedFeedIds() ?? [];
+  }
+
+  // Unread totals per view, for the view switcher badges.
+  const viewUnreadCounts = computed(() => {
+    const counts = Object.fromEntries(VIEW_SELECTIONS.map((view) => [view, 0])) as Record<
+      ViewSelection,
+      number
+    >;
+    counts.all = unreadCounts.value.total || 0;
+    for (const feed of feeds.value) {
+      if (feed.hide_from_timeline) continue;
+      const view = feedViews.value.get(feed.id);
+      const count = unreadCounts.value.feedCounts?.[feed.id] || 0;
+      if (view && view !== 'all') counts[view] += count;
+    }
+    return counts;
+  });
+
+  function setView(view: ViewSelection): void {
+    if (!isViewSelection(view)) return;
+    currentView.value = view;
+    localStorage.setItem('feedView', view);
+    // Keep the feed or category selection only when it still belongs to the view.
+    if (view !== 'all') {
+      if (currentFeedId.value !== null && feedViews.value.get(currentFeedId.value) !== view) {
+        currentFeedId.value = null;
+        tempSelection.value = { feedId: null, category: tempSelection.value.category };
+      }
+      if (
+        currentCategory.value !== null &&
+        !feeds.value.some(
+          (feed) =>
+            feedViews.value.get(feed.id) === view &&
+            feedMatchesCategory(feed, currentCategory.value!)
+        )
+      ) {
+        currentCategory.value = null;
+        tempSelection.value = { feedId: tempSelection.value.feedId, category: null };
+      }
+    }
+    // The gallery has its own feed scope; switching views returns to the timeline.
+    if (currentFilter.value === 'imageGallery') currentFilter.value = 'all';
+    window.dispatchEvent(new CustomEvent('feed-view-changed', { detail: { view } }));
+    void fetchArticles();
+  }
+
+  function cycleView(step: 1 | -1): void {
+    const index = VIEW_SELECTIONS.indexOf(currentView.value);
+    const next = (index + step + VIEW_SELECTIONS.length) % VIEW_SELECTIONS.length;
+    setView(VIEW_SELECTIONS[next]);
+  }
+
+  let latestMediaStatsRequestId = 0;
+  async function fetchFeedMediaStats(): Promise<void> {
+    const requestId = ++latestMediaStatsRequestId;
+    try {
+      const res = await fetch('/api/feeds/media-stats');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (requestId !== latestMediaStatsRequestId) return;
+      feedMediaStats.value = data && typeof data === 'object' ? data : {};
+    } catch (e) {
+      // Views fall back to the subscription address; nothing else depends on this.
+      console.warn('[App Store] Feed media stats unavailable:', e);
+    }
+  }
+
+  let overrideSaveQueue: Promise<unknown> = Promise.resolve();
+  /** Shows a feed in the given view, or returns it to automatic placement (null). */
+  function setFeedViewOverride(feedId: number, view: FeedView | null): Promise<boolean> {
+    const task = overrideSaveQueue.then(async () => {
+      const next = new Map(viewOverrides.value);
+      if (view) next.set(feedId, view);
+      else next.delete(feedId);
+      // Keep the target even when it is not listed yet (a feed just added).
+      const value = serializeViewOverrides(next, [...feeds.value.map((feed) => feed.id), feedId]);
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feed_view_overrides: value }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      settingsRef.value.feed_view_overrides = value;
+      return true;
+    });
+    overrideSaveQueue = task.catch(() => false);
+    return task.catch(() => false);
+  }
+
+  // A feed can change view after the list was loaded (media statistics
+  // arrive, or the user moves it). Reload a view whose feeds changed.
+  const viewAssignmentKey = computed(() =>
+    [...feedViews.value].map(([id, view]) => `${id}:${view}`).join(',')
+  );
+  watch(viewAssignmentKey, (next, previous) => {
+    if (!previous || next === previous) return;
+    if (currentView.value === 'all' || currentFilter.value === 'imageGallery') return;
+    if (
+      currentFeedId.value !== null &&
+      feedViews.value.get(currentFeedId.value) !== currentView.value
+    ) {
+      currentFeedId.value = null;
+      tempSelection.value = { feedId: null, category: tempSelection.value.category };
+    }
+    void fetchArticles(false, true);
+  });
 
   function setFeed(feedId: number): void {
     // Keep image gallery navigation inside the gallery, but don't force regular article views into it.
@@ -370,12 +585,17 @@ export const useAppStore = defineStore('app', () => {
     }
 
     isLoading.value = true;
+    articlesError.value = null;
+    failedArticlesRequest = null;
     const limit = 50;
 
     let url = `/api/articles?page=${page.value}&limit=${limit}`;
     url += `&sort_order=${articleSortOrder.value}`;
     url += `&group_by=${articleGroupBy.value}`;
-    if (settingsRef.value.layout_mode === 'card') url += '&include_original_summary=true';
+    // Cards show an excerpt and the timeline the whole post, both from the
+    // feed's own description.
+    if (settingsRef.value.layout_mode === 'card' || isWideLayout.value)
+      url += '&include_original_summary=true';
     if (currentFilter.value) url += `&filter=${currentFilter.value}`;
     if (
       showOnlyUnread.value &&
@@ -383,9 +603,31 @@ export const useAppStore = defineStore('app', () => {
       currentFilter.value !== 'favorites'
     )
       url += '&only_unread=true';
-    if (currentFeedId.value) url += `&feed_id=${currentFeedId.value}`;
-    if (currentCategory.value !== null)
-      url += `&category=${encodeURIComponent(currentCategory.value)}`;
+    const scopedFeedIds = viewScopedFeedIds();
+    if (scopedFeedIds !== null) {
+      // An empty ID list would mean "no restriction", so an empty view is
+      // answered locally instead of asking the server.
+      if (scopedFeedIds.length === 0) {
+        if (requestId === latestArticlesRequestId) {
+          articles.value = [];
+          hasMore.value = false;
+          isLoading.value = false;
+        }
+        return;
+      }
+      if (scopedFeedIds.length > MAX_SCOPED_FEED_IDS) {
+        console.warn(
+          `[App Store] View has ${scopedFeedIds.length} feeds; only the first ${MAX_SCOPED_FEED_IDS} are queried.`
+        );
+      }
+      // The category is already applied to the IDs; the server would let a
+      // category parameter replace them.
+      url += `&feed_ids=${scopedFeedIds.slice(0, MAX_SCOPED_FEED_IDS).join(',')}`;
+    } else {
+      if (currentFeedId.value) url += `&feed_id=${currentFeedId.value}`;
+      if (currentCategory.value !== null)
+        url += `&category=${encodeURIComponent(currentCategory.value)}`;
+    }
 
     try {
       const res = await fetch(url);
@@ -408,11 +650,22 @@ export const useAppStore = defineStore('app', () => {
           ? preserveSelectedArticle(data, previousArticles, currentArticleId.value)
           : data;
       }
-    } catch {
-      // Error handled silently
+    } catch (error) {
+      if (requestId !== latestArticlesRequestId) return;
+      articlesError.value = error instanceof Error ? error.message : String(error);
+      failedArticlesRequest = { append, preserveExisting };
+      // The page was advanced before asking; step back so a retry asks again.
+      if (append && page.value > 1) page.value--;
     } finally {
       if (requestId === latestArticlesRequestId) isLoading.value = false;
     }
+  }
+
+  /** Repeats the article request that failed last. */
+  async function retryArticles(): Promise<void> {
+    const failed = failedArticlesRequest;
+    if (failed?.append) await loadMore();
+    else await fetchArticles(false, failed?.preserveExisting ?? false);
   }
 
   async function loadMore(): Promise<void> {
@@ -465,6 +718,7 @@ export const useAppStore = defineStore('app', () => {
 
       feeds.value = data;
       feedsLoadError.value = null;
+      void fetchFeedMediaStats();
 
       // Fetch unread counts and filter counts after fetching feeds
       await fetchUnreadCounts();
@@ -571,6 +825,35 @@ export const useAppStore = defineStore('app', () => {
     } catch {
       return false;
     }
+  }
+
+  /** Marks every article of the given feeds as read, one feed per request. */
+  async function markFeedsAsRead(feedIds: number[]): Promise<boolean> {
+    const ids = [...new Set(feedIds)];
+    if (ids.length === 0) return true;
+    const done = new Set<number>();
+    let ok = true;
+    const queue = [...ids];
+    const worker = async () => {
+      for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+        try {
+          const response = await fetch(`/api/articles/mark-all-read?feed_id=${id}`, {
+            method: 'POST',
+          });
+          if (response.ok) done.add(id);
+          else ok = false;
+        } catch {
+          ok = false;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker));
+    articles.value = articles.value.map((article) =>
+      done.has(article.feed_id) ? { ...article, is_read: true } : article
+    );
+    await fetchUnreadCounts();
+    await fetchFilterCounts();
+    return ok;
   }
 
   // Update article summary in store
@@ -1053,11 +1336,24 @@ export const useAppStore = defineStore('app', () => {
     unreadCounts,
     filterCounts,
     currentFilter,
+    currentView,
+    feedViews,
+    feedViewInfo,
+    feedMediaStats,
+    isSocialTimeline,
+    isVideoGrid,
+    isPodcastList,
+    isWideLayout,
+    isPicturesGallery,
+    galleryFeedIds,
+    viewUnreadCounts,
     currentFeedId,
     currentCategory,
     currentArticleId,
     tempSelection,
     isLoading,
+    articlesError,
+    retryArticles,
     page,
     hasMore,
     searchQuery,
@@ -1076,6 +1372,11 @@ export const useAppStore = defineStore('app', () => {
 
     // Actions
     setFilter,
+    setView,
+    cycleView,
+    setFeedViewOverride,
+    fetchFeedMediaStats,
+    viewScopedFeedIds,
     setFeed,
     selectFeedInArticleList,
     setCategory,
@@ -1086,6 +1387,7 @@ export const useAppStore = defineStore('app', () => {
     fetchUnreadCounts,
     fetchFilterCounts,
     markAllAsRead,
+    markFeedsAsRead,
     updateArticleSummary,
     toggleTheme,
     setTheme,

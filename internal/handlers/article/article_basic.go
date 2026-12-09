@@ -193,6 +193,7 @@ func HandleToggleReadLater(h *core.Handler, w http.ResponseWriter, r *http.Reque
 // @Accept       json
 // @Produce      json
 // @Param        feed_id     query     int64   false  "Filter by feed ID"
+// @Param        feed_ids    query     string  false  "Comma-separated feed IDs (at most 1000). Replaces the image-mode, feed and category filters: articles with images from these feeds are returned"
 // @Param        category    query     string  false  "Filter by category name"
 // @Param        only_unread query     bool    false  "Filter for only unread articles"
 // @Param        media_type  query     string  false  "Filter by media type: all, images, or videos"
@@ -201,7 +202,7 @@ func HandleToggleReadLater(h *core.Handler, w http.ResponseWriter, r *http.Reque
 // @Param        limit       query     int     false  "Items per page (default: 50)"  minimum(1)
 // @Success      200  {array}   models.Article  "List of image gallery articles"
 // @Failure      500  {object}  map[string]string  "Internal server error"
-// @Router       /articles/image-gallery [get]
+// @Router       /articles/images [get]
 func HandleImageGalleryArticles(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	pageStr := r.URL.Query().Get("page")
 	limitStr := r.URL.Query().Get("limit")
@@ -252,7 +253,25 @@ func HandleImageGalleryArticles(h *core.Handler, w http.ResponseWriter, r *http.
 	// Parse only_unread parameter
 	onlyUnread := onlyUnreadStr == "true"
 
-	articles, err := h.DB.GetImageGalleryArticlesSorted(feedID, category, showHidden, onlyUnread, mediaType, sortOrder, limit, offset)
+	var feedIDs []int64
+	if raw := r.URL.Query().Get("feed_ids"); raw != "" {
+		for _, value := range strings.Split(raw, ",") {
+			id, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || id <= 0 || len(feedIDs) >= 1000 {
+				response.Error(w, fmt.Errorf("invalid feed_ids"), http.StatusBadRequest)
+				return
+			}
+			feedIDs = append(feedIDs, id)
+		}
+	}
+
+	var articles []models.Article
+	var err error
+	if feedIDs != nil {
+		articles, err = h.DB.GetImageGalleryArticlesForFeeds(feedIDs, showHidden, onlyUnread, mediaType, sortOrder, limit, offset)
+	} else {
+		articles, err = h.DB.GetImageGalleryArticlesSorted(feedID, category, showHidden, onlyUnread, mediaType, sortOrder, limit, offset)
+	}
 	if err != nil {
 		response.Error(w, err, http.StatusInternalServerError)
 		return

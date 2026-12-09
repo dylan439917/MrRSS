@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useArticleDateFormat } from '@/composables/article/useArticleDateFormat';
-import { PhImage, PhStar, PhPlay } from '@phosphor-icons/vue';
-import { computed } from 'vue';
+import { PhImage, PhImageBroken, PhStar, PhPlay } from '@phosphor-icons/vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Article } from '@/types/models';
 import { getProxiedMediaUrl } from '@/utils/mediaProxy';
@@ -78,6 +78,24 @@ const displayUrl = computed(() => {
   return getProxiedMediaUrl(props.article.image_url || '', undefined, true);
 });
 
+// A failed image shows a placeholder with a retry; each retry asks for the
+// image again with a new query so a cached failure is not reused.
+const failed = ref(false);
+const attempt = ref(0);
+const imageSrc = computed(() => {
+  const url = displayUrl.value;
+  if (!attempt.value || !url) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}mrrss_retry=${attempt.value}`;
+});
+watch(displayUrl, () => {
+  failed.value = false;
+  attempt.value = 0;
+});
+function retryImage(): void {
+  failed.value = false;
+  attempt.value += 1;
+}
+
 /**
  * Handle favorite button click
  * Emits the favorite event and closes any open context menu
@@ -108,13 +126,30 @@ const { formatArticleDate: formatDate, formatArticleDateTime } = useArticleDateF
         class="absolute inset-0 bg-black/0 group-hover/image-container:bg-black/30 pointer-events-none transition-all duration-200 z-0"
       ></div>
 
+      <div
+        v-if="failed"
+        class="relative z-10 flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 p-3 text-center text-xs text-text-tertiary"
+        role="status"
+      >
+        <PhImageBroken :size="28" aria-hidden="true" />
+        <span>{{ t('article.social.imageFailed') }}</span>
+        <button
+          type="button"
+          class="rounded px-2 py-0.5 font-medium text-accent hover:bg-surface-hover"
+          @click.stop="retryImage"
+        >
+          {{ t('article.social.retryImage') }}
+        </button>
+      </div>
       <img
-        :src="displayUrl"
+        v-else
+        :src="imageSrc"
         :alt="article.title"
         :width="imageSize?.width || 4"
         :height="imageSize?.height || 3"
         class="w-full h-auto block relative z-0"
         loading="lazy"
+        @error="failed = true"
         @load="
           (event) => {
             const image = event.target as HTMLImageElement;
@@ -164,7 +199,14 @@ const { formatArticleDate: formatDate, formatArticleDateTime } = useArticleDateF
 
       <!-- Favorite button -->
       <button
-        class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-black/50 rounded-full p-1.5 hover:bg-black/70 z-10 pointer-events-auto"
+        type="button"
+        :aria-label="
+          article.is_favorite
+            ? t('article.action.removeFromFavorites')
+            : t('article.action.addToFavorite')
+        "
+        :aria-pressed="article.is_favorite"
+        class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 bg-black/50 rounded-full p-1.5 hover:bg-black/70 z-10 pointer-events-auto"
         @click="handleFavoriteClick($event)"
       >
         <PhStar

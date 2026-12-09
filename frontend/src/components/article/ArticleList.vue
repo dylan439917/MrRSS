@@ -16,10 +16,20 @@ import {
   PhCheckSquare,
   PhSquare,
   PhX,
+  PhArticle,
+  PhSparkle,
+  PhClockCountdown,
+  PhEnvelopeOpen,
+  PhEnvelopeSimple,
+  PhMagnifyingGlass,
+  PhRssSimple,
+  PhWarningCircle,
 } from '@phosphor-icons/vue';
 import ArticleFilterModal from '../modals/filter/ArticleFilterModal.vue';
 import ArticleListMoreMenu from './ArticleListMoreMenu.vue';
-import BaseSelect from '@/components/common/BaseSelect.vue';
+import StatusPanel from '@/components/common/StatusPanel.vue';
+import ListSkeleton from '@/components/common/ListSkeleton.vue';
+import { runShortcutAction } from '@/composables/commands/usePaletteCommands';
 import TranslationQueueStatus from './parts/TranslationQueueStatus.vue';
 import ReadingReportModal from './ReadingReportModal.vue';
 import {
@@ -29,6 +39,11 @@ import {
 } from '@/utils/articleGrouping';
 import { formatCalendarDate } from '@/utils/date';
 import ArticleItem from './ArticleItem.vue';
+import SocialPostItem from './SocialPostItem.vue';
+import VideoCardItem from './VideoCardItem.vue';
+import PodcastEpisodeItem from './PodcastEpisodeItem.vue';
+import { usePlayerStore } from '@/stores/player';
+import ImageViewer from '../common/ImageViewer.vue';
 import ArticleCardItem from './ArticleCardItem.vue';
 import ArticleTableRow from './ArticleTableRow.vue';
 import { parseArticleTableColumns } from '@/utils/articleTable';
@@ -92,6 +107,13 @@ const hasScrolledToBottom = ref(false);
 const layoutMode = computed(() => settings.value.layout_mode || 'normal');
 const isCardMode = computed(() => layoutMode.value === 'card');
 const isTableMode = computed(() => layoutMode.value === 'table');
+// The Social view replaces the configured layout with a full-width timeline.
+const isSocialTimeline = computed(() => store.isSocialTimeline);
+// The Videos view shows a grid of video cards.
+const isVideoGrid = computed(() => store.isVideoGrid);
+// The Audio view lists episodes that play in the app-wide player.
+const isPodcastList = computed(() => store.isPodcastList);
+const player = usePlayerStore();
 const tableColumns = computed(() => parseArticleTableColumns(settings.value.article_table_columns));
 
 async function scrollPendingFeedArticleIntoView(): Promise<void> {
@@ -215,7 +237,7 @@ function handleSearchClear() {
   }
 }
 
-const { showArticleContextMenu } = useArticleActions(
+const { showArticleContextMenu, handleArticleAction } = useArticleActions(
   t,
   defaultViewMode,
   async () => {
@@ -225,6 +247,51 @@ const { showArticleContextMenu } = useArticleActions(
   preserveRelativeReadPosition
 );
 const { onContextMenu: showSelectionContextMenu } = useArticleSelectionMenu(listRef);
+
+// Image viewer for pictures opened from timeline posts.
+const timelineViewer = ref<{ images: string[]; index: number } | null>(null);
+
+function handleSocialAction(article: Article, action: string): void {
+  void handleArticleAction(action, article, async () => {
+    await store.fetchUnreadCounts();
+    await store.fetchFilterCounts();
+  });
+}
+
+/** Plays an episode in the app-wide player and marks it as read. */
+async function playEpisode(article: Article): Promise<void> {
+  if (!article.audio_url) return;
+  const feed = store.feedMap.get(article.feed_id);
+  const ok = await player.play({
+    articleId: article.id,
+    audioUrl: article.audio_url,
+    title: article.title,
+    showTitle: article.feed_title || feed?.title,
+    coverUrl: article.image_url || feed?.image_url,
+    duration: article.duration,
+  });
+  if (!ok) {
+    window.showToast(t('article.audioPlayer.audioPlaybackError'), 'error');
+    return;
+  }
+  if (!article.is_read) handleSocialAction(article, 'toggleRead');
+}
+
+/** Opens the episode shown in the mini player, loading it when not listed. */
+async function onOpenPodcastEpisode(event: Event): Promise<void> {
+  const articleId = (event as CustomEvent<{ articleId: number }>).detail?.articleId;
+  if (!articleId) return;
+  let article = store.articles.find((item) => item.id === articleId);
+  if (!article) {
+    try {
+      const res = await fetch(`/api/articles?id=${articleId}`);
+      if (res.ok) article = ((await res.json()) as Article[])[0];
+    } catch (e) {
+      console.error('Error loading episode:', e);
+    }
+  }
+  if (article) void openCardModal(article);
+}
 
 function handleArticleContextMenu(event: MouseEvent, article: Article): void {
   if (showingPrevious.value || selectionMode.value) {
@@ -290,8 +357,22 @@ const batchActions = [
   { value: 'later', label: 'addToReadLater', status: 'read_later', enabled: true },
   { value: 'unlater', label: 'removeFromReadLater', status: 'read_later', enabled: false },
 ] as const;
-const batchActionOptions = computed(() =>
-  batchActions.map(({ value, label }) => ({ value, label: t(`article.action.${label}`) }))
+const batchActionIcons = {
+  read: { icon: PhEnvelopeOpen, weight: 'regular' },
+  unread: { icon: PhEnvelopeSimple, weight: 'fill' },
+  favorite: { icon: PhStar, weight: 'fill' },
+  unfavorite: { icon: PhStar, weight: 'regular' },
+  later: { icon: PhClockCountdown, weight: 'fill' },
+  unlater: { icon: PhClockCountdown, weight: 'regular' },
+} as const;
+const batchButtons = computed(() =>
+  batchActions.map(({ value, label }) => ({
+    value,
+    label: t(`article.action.${label}`),
+    ...batchActionIcons[value],
+    // A divider before each pair after the first.
+    groupStart: value === 'favorite' || value === 'later',
+  }))
 );
 
 function enterSelectionMode(keyboard: boolean): void {
@@ -426,9 +507,22 @@ const {
   // Grid row boundaries and grouped/table headers need layout-specific
   // virtualization. Preserve those layouts until that support is available.
   enabled: computed(
-    () => !isCardMode.value && !isTableMode.value && resultGroupBy.value === 'none'
+    () =>
+      !isVideoGrid.value &&
+      (isSocialTimeline.value ||
+        isPodcastList.value ||
+        (!isCardMode.value && !isTableMode.value)) &&
+      resultGroupBy.value === 'none'
   ),
-  layoutKey: layoutMode,
+  layoutKey: computed(() =>
+    isSocialTimeline.value
+      ? 'social'
+      : isVideoGrid.value
+        ? 'videos'
+        : isPodcastList.value
+          ? 'audio'
+          : layoutMode.value
+  ),
 });
 const groupStarts = computed(() =>
   articleGroupStarts(displayedArticles.value, resultGroupBy.value)
@@ -592,7 +686,11 @@ const articleListTitle = computed(() => {
     return filterText ? `${truncatedCategory} - ${filterText}` : truncatedCategory;
   }
 
-  // No temporary selection, show filter only
+  // No temporary selection: show the view, then the filter.
+  if (store.currentView !== 'all' && store.currentFilter !== 'imageGallery') {
+    const viewText = t(`sidebar.view.${store.currentView}`);
+    return store.currentFilter === 'all' ? viewText : `${viewText} - ${getFilterText()}`;
+  }
   return getFilterText() || t('sidebar.feedList.articles');
 });
 
@@ -659,6 +757,9 @@ onMounted(async () => {
   window.addEventListener('settings-loaded', onSettingsLoaded as EventListener);
   // Listen for refresh articles events
   window.addEventListener('refresh-articles', onRefreshArticles);
+  // The mini player asks to open its episode
+  window.addEventListener('open-podcast-episode', onOpenPodcastEpisode);
+  window.addEventListener('open-reading-report', openReadingReport);
   // Listen for toggle filter events (from keyboard shortcut)
   window.addEventListener('toggle-filter', onToggleFilter);
   // Listen for mark-all-read events (from keyboard shortcut)
@@ -779,6 +880,8 @@ watch(
 
 onBeforeUnmount(() => {
   store.setArticleNavigationContext(null);
+  window.removeEventListener('open-podcast-episode', onOpenPodcastEpisode);
+  window.removeEventListener('open-reading-report', openReadingReport);
   cleanupTranslation();
   // Clear scroll throttle timer
   if (scrollThrottleTimer) {
@@ -940,8 +1043,8 @@ function selectArticle(article: Article, event: MouseEvent): void {
     return;
   }
 
-  // Card mode: open in modal instead of side panel
-  if (isCardMode.value) {
+  // Card mode and the social timeline have no reading pane: open in a modal
+  if (isCardMode.value || store.isWideLayout) {
     openCardModal(article);
     return;
   }
@@ -1108,7 +1211,13 @@ async function markAllAsRead(): Promise<void> {
         window.showToast(t('article.action.batchReadUpdateFailed'), 'error');
       }
     } else {
-      if (await store.markAllAsRead(feedId, feedId === undefined ? category : undefined)) {
+      // Inside a view, "all" means the view's feeds, never every article.
+      const viewFeedIds = store.viewScopedFeedIds();
+      const marked =
+        viewFeedIds !== null
+          ? await store.markFeedsAsRead(viewFeedIds)
+          : await store.markAllAsRead(feedId, feedId === undefined ? category : undefined);
+      if (marked) {
         window.showToast(t('article.action.markedAllAsRead'), 'success');
       } else {
         window.showToast(t('article.action.batchReadUpdateFailed'), 'error');
@@ -1312,6 +1421,100 @@ const isUnreadEmptyState = computed(
 );
 const isFavoritesEmptyState = computed(() => store.currentFilter === 'favorites');
 
+const reportUnavailable = computed(
+  () =>
+    showingPrevious.value ||
+    store.isLoading ||
+    isFilterLoading.value ||
+    visibleArticles.value.length === 0
+);
+/** Opens the reading report on the articles the list shows. */
+function openReadingReport(): void {
+  if (reportUnavailable.value) {
+    window.showToast(t('article.report.nothingToSummarize'), 'info');
+    return;
+  }
+  reportArticles.value = [...visibleArticles.value];
+}
+
+/** The layout the skeleton imitates while the first page loads. */
+const skeletonLayout = computed(() =>
+  isSocialTimeline.value
+    ? 'social'
+    : isVideoGrid.value
+      ? 'videos'
+      : isPodcastList.value
+        ? 'audio'
+        : 'list'
+);
+const showSkeleton = computed(
+  () =>
+    store.isLoading &&
+    !showingPrevious.value &&
+    !isSearchActive.value &&
+    displayedArticles.value.length === 0
+);
+const loadErrorBlocksList = computed(
+  () => !!store.articlesError && !store.isLoading && displayedArticles.value.length === 0
+);
+const selectedFeed = computed(() =>
+  store.currentFeedId === null ? null : store.feeds.find((feed) => feed.id === store.currentFeedId)
+);
+const currentViewIsEmpty = computed(() => {
+  if (store.currentView === 'all') return false;
+  const scoped = store.viewScopedFeedIds();
+  return scoped !== null && scoped.length === 0;
+});
+
+/** What the empty list explains, and what it offers to do about it. */
+const emptyState = computed(() => {
+  if (store.feeds.length === 0) {
+    return {
+      icon: PhRssSimple,
+      title: t('article.list.noFeeds'),
+      description: t('article.list.noFeedsHint'),
+      actionLabel: t('article.list.addFeed'),
+      action: () => runShortcutAction('addFeed'),
+      tone: 'neutral' as const,
+    };
+  }
+  if (isFavoritesEmptyState.value) {
+    return {
+      icon: PhStar,
+      title: t('article.list.noFavorites'),
+      description: t('article.list.noFavoritesHint'),
+      tone: 'neutral' as const,
+    };
+  }
+  if (isUnreadEmptyState.value) {
+    return {
+      icon: PhCheckCircle,
+      title: t('article.list.allCaughtUp'),
+      description: t('article.list.noUnreadArticles'),
+      tone: 'success' as const,
+    };
+  }
+  if (currentViewIsEmpty.value) {
+    return {
+      icon: PhRssSimple,
+      title: t('sidebar.view.emptyTitle', { view: t(`sidebar.view.${store.currentView}`) }),
+      description: t('article.list.viewEmptyHint'),
+      tone: 'neutral' as const,
+    };
+  }
+  const feedError = selectedFeed.value?.last_error;
+  return {
+    icon: feedError ? PhWarningCircle : PhArticle,
+    title: t('article.content.noArticles'),
+    description: feedError
+      ? t('article.list.feedLastError', { error: feedError })
+      : t('article.list.noArticlesHint'),
+    actionLabel: t('article.list.refreshNow'),
+    action: () => runShortcutAction('refreshFeeds'),
+    tone: feedError ? ('error' as const) : ('neutral' as const),
+  };
+});
+
 async function changeArticleSortOrder(order: ArticleSortOrder): Promise<void> {
   if (order === store.articleSortOrder) return;
   store.setArticleSortOrder(order);
@@ -1343,7 +1546,11 @@ async function reloadArticleOrder(): Promise<void> {
     :aria-busy="store.isLoading || isFilterLoading"
     :class="[
       'article-list flex flex-col w-full border-r border-border bg-bg-primary shrink-0 h-full',
-      { 'card-mode': isCardMode, 'table-mode': isTableMode },
+      {
+        'card-mode': isCardMode && !store.isWideLayout,
+        'table-mode': isTableMode && !store.isWideLayout,
+        'social-mode': store.isWideLayout,
+      },
     ]"
   >
     <div class="border-b border-border bg-bg-primary px-2 sm:px-4">
@@ -1389,14 +1596,24 @@ async function reloadArticleOrder(): Promise<void> {
               :weight="store.showOnlyUnread ? 'fill' : 'regular'"
             />
           </button>
+          <button
+            v-if="isSocialTimeline"
+            type="button"
+            class="text-text-secondary hover:text-text-primary hover:bg-bg-tertiary p-1 sm:p-1.5 rounded transition-colors disabled:opacity-50"
+            :title="t('article.report.summarizeTimeline')"
+            :aria-label="t('article.report.summarizeTimeline')"
+            :disabled="reportUnavailable"
+            data-testid="summarize-timeline"
+            @click="openReadingReport"
+          >
+            <PhSparkle :size="18" class="sm:w-5 sm:h-5" />
+          </button>
           <ArticleListMoreMenu
             ref="articleMoreMenu"
             :sort-order="store.articleSortOrder"
             :group-by="store.articleGroupBy"
             :filter-count="activeFilters.length"
-            :report-disabled="
-              showingPrevious || store.isLoading || isFilterLoading || visibleArticles.length === 0
-            "
+            :report-disabled="reportUnavailable"
             :selection-disabled="
               showingPrevious || store.isLoading || isFilterLoading || visibleArticles.length === 0
             "
@@ -1404,7 +1621,7 @@ async function reloadArticleOrder(): Promise<void> {
             @sort="changeArticleSortOrder"
             @group="changeArticleGrouping"
             @filter="showFilterModal = true"
-            @report="reportArticles = [...visibleArticles]"
+            @report="openReadingReport"
             @select="selectionMode ? exitSelectionMode() : enterSelectionMode($event)"
           />
           <div
@@ -1577,13 +1794,32 @@ async function reloadArticleOrder(): Promise<void> {
           {{ t('article.action.selectedArticles', { count: selectedArticleCount }) }}
         </span>
         <div class="ml-auto flex items-center gap-1">
-          <BaseSelect
-            :model-value="''"
-            :options="batchActionOptions"
-            :placeholder="t('article.action.batchActions')"
-            :disabled="selectedArticleCount === 0 || isApplyingSelection"
-            @update:model-value="applySelection"
-          />
+          <div
+            class="batch-actions"
+            role="toolbar"
+            :aria-label="t('article.action.batchActions')"
+            data-testid="batch-actions"
+          >
+            <template v-for="button in batchButtons" :key="button.value">
+              <span v-if="button.groupStart" class="batch-actions__divider" aria-hidden="true" />
+              <button
+                type="button"
+                class="batch-actions__button"
+                :title="button.label"
+                :aria-label="button.label"
+                :data-action="button.value"
+                :disabled="selectedArticleCount === 0 || isApplyingSelection"
+                @click="applySelection(button.value)"
+              >
+                <component
+                  :is="button.icon"
+                  :size="17"
+                  :weight="button.weight"
+                  aria-hidden="true"
+                />
+              </button>
+            </template>
+          </div>
           <button
             class="rounded p-1 text-text-secondary hover:bg-bg-tertiary hover:text-text-primary"
             :title="t('common.cancel')"
@@ -1616,41 +1852,40 @@ async function reloadArticleOrder(): Promise<void> {
         :inert="showingPrevious || undefined"
         @scroll="onListScroll"
       >
-        <div
-          v-if="
-            filteredArticles.length === 0 &&
-            !store.isLoading &&
-            !isFilterLoading &&
-            !isSearchActive
-          "
-          class="flex min-h-full flex-col items-center justify-center p-6 sm:p-8 text-center text-text-secondary"
-          data-testid="article-list-empty"
-        >
-          <template v-if="isFavoritesEmptyState">
-            <PhStar :size="40" weight="duotone" class="mb-3 text-yellow-500" />
-            <div class="text-base font-medium text-text-primary">
-              {{ t('article.list.noFavorites') }}
-            </div>
-            <div class="mt-1 text-sm">{{ t('article.list.noFavoritesHint') }}</div>
-          </template>
-          <template v-else-if="isUnreadEmptyState">
-            <PhCheckCircle :size="40" weight="duotone" class="mb-3 text-green-500" />
-            <div class="text-base font-medium text-text-primary">
-              {{ t('article.list.allCaughtUp') }}
-            </div>
-            <div class="mt-1 text-sm">{{ t('article.list.noUnreadArticles') }}</div>
-          </template>
-          <template v-else>
-            {{ t('article.content.noArticles') }}
-          </template>
-        </div>
+        <ListSkeleton v-if="showSkeleton" :layout="skeletonLayout" />
 
-        <div
+        <StatusPanel
+          v-else-if="loadErrorBlocksList"
+          :icon="PhWarningCircle"
+          tone="error"
+          :title="t('article.list.loadFailed')"
+          :description="t('article.list.loadFailedHint', { error: store.articlesError ?? '' })"
+          :action-label="t('article.list.retry')"
+          data-testid="article-list-error"
+          @action="store.retryArticles()"
+        />
+
+        <StatusPanel
+          v-else-if="
+            filteredArticles.length === 0 && !store.isLoading && !isFilterLoading && !isSearchActive
+          "
+          :icon="emptyState.icon"
+          :tone="emptyState.tone"
+          :title="emptyState.title"
+          :description="emptyState.description"
+          :action-label="emptyState.actionLabel"
+          data-testid="article-list-empty"
+          @action="emptyState.action?.()"
+        />
+
+        <StatusPanel
           v-if="isSearchActive && filteredArticles.length === 0 && !store.isLoading"
-          class="p-4 sm:p-5 text-center text-text-secondary text-sm sm:text-base"
-        >
-          {{ t('localSearch.noResults') }}
-        </div>
+          compact
+          :icon="PhMagnifyingGlass"
+          :title="t('localSearch.noResults')"
+          :description="t('article.list.noSearchResultsHint')"
+          data-testid="article-list-search-empty"
+        />
 
         <!-- Virtualised list: the rows outside the window are collapsed into spacers -->
         <div
@@ -1660,8 +1895,93 @@ async function reloadArticleOrder(): Promise<void> {
           aria-hidden="true"
         />
 
+        <!-- Social view: timeline with full posts -->
+        <div
+          v-if="isSocialTimeline"
+          class="social-timeline"
+          role="feed"
+          :aria-label="articleListTitle"
+          :aria-busy="store.isLoading"
+        >
+          <template v-for="article in windowItems" :key="article.id">
+            <h4 v-if="groupStarts.has(article.id)" class="social-timeline__group">
+              {{ groupLabel(article) }}
+            </h4>
+            <SocialPostItem
+              :article="article"
+              :disabled="showingPrevious"
+              :is-active="
+                cardModalArticle?.id === article.id || store.currentArticleId === article.id
+              "
+              :selection-mode="selectionMode"
+              :selected="selectedArticleIds.has(article.id)"
+              @click="selectArticle(article, $event)"
+              @contextmenu="(e) => handleArticleContextMenu(e, article)"
+              @observe-element="(element) => observeListArticle(element, article.id)"
+              @hover-mark-as-read="handleHoverMarkAsRead"
+              @action="(action) => handleSocialAction(article, action)"
+              @open-images="(images, index) => (timelineViewer = { images, index })"
+            />
+          </template>
+        </div>
+
+        <!-- Audio view: episodes with play controls -->
+        <div
+          v-else-if="isPodcastList"
+          class="podcast-list"
+          role="feed"
+          :aria-label="articleListTitle"
+          :aria-busy="store.isLoading"
+        >
+          <template v-for="article in windowItems" :key="article.id">
+            <h4 v-if="groupStarts.has(article.id)" class="social-timeline__group">
+              {{ groupLabel(article) }}
+            </h4>
+            <PodcastEpisodeItem
+              :article="article"
+              :is-active="
+                cardModalArticle?.id === article.id || store.currentArticleId === article.id
+              "
+              :selection-mode="selectionMode"
+              :selected="selectedArticleIds.has(article.id)"
+              @click="selectArticle(article, $event)"
+              @contextmenu="(e) => handleArticleContextMenu(e, article)"
+              @observe-element="(element) => observeListArticle(element, article.id)"
+              @action="(action) => handleSocialAction(article, action)"
+              @play="playEpisode(article)"
+            />
+          </template>
+        </div>
+
+        <!-- Videos view: grid of video cards -->
+        <div
+          v-else-if="isVideoGrid"
+          class="video-grid"
+          role="feed"
+          :aria-label="articleListTitle"
+          :aria-busy="store.isLoading"
+        >
+          <template v-for="article in windowItems" :key="article.id">
+            <h4 v-if="groupStarts.has(article.id)" class="video-grid__group">
+              {{ groupLabel(article) }}
+            </h4>
+            <VideoCardItem
+              :article="article"
+              :is-active="
+                cardModalArticle?.id === article.id || store.currentArticleId === article.id
+              "
+              :selection-mode="selectionMode"
+              :selected="selectedArticleIds.has(article.id)"
+              @click="selectArticle(article, $event)"
+              @contextmenu="(e) => handleArticleContextMenu(e, article)"
+              @observe-element="(element) => observeListArticle(element, article.id)"
+              @action="(action) => handleSocialAction(article, action)"
+            />
+          </template>
+        </div>
+
         <table
-          v-if="isTableMode"
+          v-else-if="isTableMode"
           class="article-table w-full table-fixed border-collapse"
           :aria-label="articleListTitle"
         >
@@ -1789,8 +2109,20 @@ async function reloadArticleOrder(): Promise<void> {
           </div>
         </Transition>
 
+        <StatusPanel
+          v-if="store.articlesError && !store.isLoading && !loadErrorBlocksList"
+          compact
+          :icon="PhWarningCircle"
+          tone="error"
+          :title="t('article.list.loadMoreFailed')"
+          :description="t('article.list.loadFailedHint', { error: store.articlesError })"
+          :action-label="t('article.list.retry')"
+          data-testid="article-list-load-more-error"
+          @action="store.retryArticles()"
+        />
+
         <div
-          v-if="(store.isLoading && !showingPrevious) || isFilterLoading"
+          v-if="((store.isLoading && !showingPrevious) || isFilterLoading) && !showSkeleton"
           class="p-3 sm:p-4 text-center text-text-secondary"
         >
           <PhSpinner :size="20" class="animate-spin sm:w-6 sm:h-6" />
@@ -1798,6 +2130,16 @@ async function reloadArticleOrder(): Promise<void> {
       </div>
     </div>
   </section>
+
+  <Teleport to="body">
+    <ImageViewer
+      v-if="timelineViewer"
+      :src="timelineViewer.images[timelineViewer.index]"
+      :images="timelineViewer.images"
+      :initial-index="timelineViewer.index"
+      @close="timelineViewer = null"
+    />
+  </Teleport>
 
   <!-- Card Mode Article Modal -->
   <ArticleDetailModal
@@ -1864,6 +2206,99 @@ async function reloadArticleOrder(): Promise<void> {
   .article-list {
     width: min(var(--article-list-width, 400px), max(280px, calc(100% - 280px)));
   }
+}
+
+/* Social timeline: full width list, centred column of posts */
+.article-list.social-mode {
+  @apply flex-1;
+  width: auto !important;
+  max-width: none !important;
+  border-right: none;
+}
+
+.batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.batch-actions__divider {
+  width: 1px;
+  height: 1.125rem;
+  margin: 0 0.25rem;
+  background-color: var(--line-strong);
+}
+
+.batch-actions__button {
+  display: grid;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.batch-actions__button:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.batch-actions__button:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.batch-actions__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.social-timeline {
+  width: 100%;
+  max-width: 40rem;
+  margin-inline: auto;
+  border-inline: 1px solid var(--line-subtle);
+  min-height: 100%;
+}
+
+.social-timeline__group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line-subtle);
+  background-color: var(--bg-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.podcast-list {
+  width: 100%;
+  max-width: 48rem;
+  min-height: 100%;
+  margin-inline: auto;
+  /* Room for the mini player over the last episodes. */
+  padding-bottom: 6rem;
+  border-inline: 1px solid var(--line-subtle);
+}
+
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 0.75rem 0.5rem;
+  padding: 1rem;
+}
+
+.video-grid__group {
+  grid-column: 1 / -1;
+  margin: 0.5rem 0 0;
+  padding: 0 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 /* Card mode: full width, no max-width restriction */

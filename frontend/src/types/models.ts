@@ -19,6 +19,7 @@ export interface Article {
   image_url?: string; // Article thumbnail image
   audio_url?: string; // Podcast audio file URL
   video_url?: string; // YouTube video embed URL
+  duration?: number; // Audio or video length in seconds; absent when the feed does not state it
   published_at: string;
   is_read: boolean;
   is_favorite: boolean;

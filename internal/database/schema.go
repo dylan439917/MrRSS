@@ -29,6 +29,7 @@ func initSchema(db *sql.DB) error {
 		image_url TEXT,
 		audio_url TEXT DEFAULT '',
 		video_url TEXT DEFAULT '',
+		duration INTEGER DEFAULT 0,
 		translated_title TEXT,
 		published_at DATETIME,
 		is_read BOOLEAN DEFAULT 0,

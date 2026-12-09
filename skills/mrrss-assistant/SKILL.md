@@ -13,7 +13,7 @@ Use the MrRSS HTTP API as the source of truth for user data. Prefer read-only in
 
 1. Determine the base URL. Default to `http://localhost:1234` for desktop and server mode unless the user provides another host or port. Released desktop builds listen on the loopback interface only while MrRSS is running.
 2. Set the API root to `{base_url}/api`.
-3. Verify connectivity with `GET {api_root}/version`, then `GET {api_root}/feeds`.
+3. Verify connectivity with `GET {api_root}/version`, then `GET {api_root}/feeds`. If `/version` answers but `/feeds` returns 401, the server requires an access token: use the `MRRSS_API_TOKEN` environment variable if it is set, otherwise ask the user for the token (the server prints it at startup and keeps it in `api_token` in its data directory). Send `Authorization: Bearer <token>` with every request and never show the token in answers. The desktop app needs no token.
 4. If both fail, explain that MrRSS or `mrrss-server` must be running. For the desktop app, also note that another process may be occupying port `1234`. Stop before attempting data operations.
 5. Use `references/api.md` for supported endpoints and request shapes. If the repo is available and API details may have changed, regenerate it with `scripts/generate_api_reference.py`.
 

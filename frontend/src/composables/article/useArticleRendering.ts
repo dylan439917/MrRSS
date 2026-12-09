@@ -1,6 +1,7 @@
 import { nextTick } from 'vue';
 import katex from 'katex';
 import hljs from 'highlight.js/lib/core';
+import { copyToClipboard } from '@/utils/clipboard';
 
 // Import commonly used languages
 import javascript from 'highlight.js/lib/languages/javascript';
@@ -84,7 +85,22 @@ hljs.registerLanguage('text', plaintext);
  * Composable for enhanced article content rendering
  * Handles math formulas, code syntax highlighting, and other advanced rendering
  */
-export function useArticleRendering() {
+export interface CodeBlockLabels {
+  copy: () => string;
+  copied: () => string;
+  copyFailed: () => string;
+}
+
+export interface ArticleRenderingOptions {
+  /** Texts for the code block copy button; without them no button is added. */
+  codeBlockLabels?: CodeBlockLabels;
+  /** Copies text; defaults to the app clipboard helper. */
+  copyText?: (text: string) => Promise<boolean>;
+}
+
+const COPIED_RESET_MS = 1600;
+
+export function useArticleRendering(options: ArticleRenderingOptions = {}) {
   /**
    * Render math formulas in the content
    * Supports multiple formats:
@@ -321,6 +337,73 @@ export function useArticleRendering() {
     }
   }
 
+  /** Language shown above a code block, from its class or highlight.js detection. */
+  function codeLanguage(pre: HTMLElement): string {
+    const code = pre.querySelector('code') ?? pre;
+    for (const cls of Array.from(code.classList)) {
+      const match = /^(?:language|lang)-(.+)$/.exec(cls);
+      if (match) return match[1];
+    }
+    return code.dataset.detectedLanguage || '';
+  }
+
+  /**
+   * Wraps code blocks in a frame with the language and a copy button. The
+   * button sits outside <pre> so selecting the code never includes it.
+   */
+  function decorateCodeBlocks(container: HTMLElement) {
+    if (!container) return;
+    const labels = options.codeBlockLabels;
+    container.querySelectorAll<HTMLElement>('pre').forEach((pre) => {
+      if (pre.parentElement?.classList.contains('code-block')) return;
+      const frame = document.createElement('div');
+      frame.className = 'code-block';
+      const header = document.createElement('div');
+      header.className = 'code-block__header';
+      const language = codeLanguage(pre);
+      const label = document.createElement('span');
+      label.className = 'code-block__lang';
+      label.textContent = language;
+      header.appendChild(label);
+      if (labels) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'code-block__copy';
+        button.textContent = labels.copy();
+        let reset: ReturnType<typeof setTimeout> | undefined;
+        button.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          const copy = options.copyText ?? copyToClipboard;
+          const ok = await copy(pre.textContent || '');
+          button.textContent = ok ? labels.copied() : labels.copyFailed();
+          button.dataset.state = ok ? 'copied' : 'failed';
+          clearTimeout(reset);
+          reset = setTimeout(() => {
+            button.textContent = labels.copy();
+            delete button.dataset.state;
+          }, COPIED_RESET_MS);
+        });
+        header.appendChild(button);
+      }
+      pre.parentNode?.insertBefore(frame, pre);
+      frame.append(header, pre);
+    });
+  }
+
+  /** Lets wide tables scroll sideways instead of squeezing or clipping columns. */
+  function wrapTables(container: HTMLElement) {
+    if (!container) return;
+    container.querySelectorAll<HTMLTableElement>('table').forEach((table) => {
+      if (table.parentElement?.classList.contains('table-scroll')) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'table-scroll';
+      // Keyboard users can scroll a wide table once it has focus.
+      wrapper.tabIndex = 0;
+      table.parentNode?.insertBefore(wrapper, table);
+      wrapper.appendChild(table);
+    });
+  }
+
   /**
    * Apply all rendering enhancements to the container
    */
@@ -334,11 +417,17 @@ export function useArticleRendering() {
 
     // Apply syntax highlighting to code blocks
     highlightCodeBlocks(container);
+
+    // Frame code blocks (after highlighting, which detects their language) and tables
+    decorateCodeBlocks(container);
+    wrapTables(container);
   }
 
   return {
     renderMathFormulas,
     highlightCodeBlocks,
+    decorateCodeBlocks,
+    wrapTables,
     enhanceRendering,
   };
 }

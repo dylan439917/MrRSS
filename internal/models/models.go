@@ -61,7 +61,8 @@ type Article struct {
 	URL                   string    `json:"url"`
 	ImageURL              string    `json:"image_url"`
 	AudioURL              string    `json:"audio_url"`
-	VideoURL              string    `json:"video_url"` // YouTube video URL for embedded player
+	VideoURL              string    `json:"video_url"`          // YouTube video URL for embedded player
+	Duration              int       `json:"duration,omitempty"` // Audio or video length in seconds; 0 when the feed does not state it
 	PublishedAt           time.Time `json:"published_at"`
 	HasValidPublishedTime bool      `json:"-"` // Internal field, not serialized
 	IsRead                bool      `json:"is_read"`

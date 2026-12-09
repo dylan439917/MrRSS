@@ -24,6 +24,9 @@ func runMigrations(db *sql.DB) error {
 	// Migration: Add video_url column for YouTube video support
 	_, _ = db.Exec(`ALTER TABLE articles ADD COLUMN video_url TEXT DEFAULT ''`)
 
+	// Migration: Add duration (seconds) of an article's audio or video, 0 when unknown
+	_, _ = db.Exec(`ALTER TABLE articles ADD COLUMN duration INTEGER DEFAULT 0`)
+
 	// Migration: Add XPath support fields to feeds table
 	_, _ = db.Exec(`ALTER TABLE feeds ADD COLUMN type TEXT DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE feeds ADD COLUMN xpath_item TEXT DEFAULT ''`)

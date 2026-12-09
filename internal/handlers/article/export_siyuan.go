@@ -14,6 +14,17 @@ import (
 	"MrRSS/internal/utils/httputil"
 )
 
+// @Summary      Export an article to SiYuan
+// @Description  Convert the article's loaded content to Markdown and create a document in the configured SiYuan notebook.
+// @Tags         articles
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  true  "Export request (article_id)"
+// @Success      200  {object}  map[string]string  "Created document (document_id)"
+// @Failure      400  {object}  response.APIResponse  "Invalid article ID, or SiYuan is not configured"
+// @Failure      404  {object}  response.APIResponse  "Article not found"
+// @Failure      422  {object}  response.APIResponse  "Article content has not been loaded"
+// @Router       /articles/export/siyuan [post]
 func HandleExportToSiYuan(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		response.Error(w, nil, http.StatusMethodNotAllowed)

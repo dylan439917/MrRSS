@@ -68,6 +68,44 @@ function toggleArticle(id: number, checked: boolean) {
   if (!checked) next.delete(id);
   selected.value = next;
 }
+type SelectionPreset = 'today' | 'unread' | 'favorites' | 'latest';
+const selectionPresets: SelectionPreset[] = ['today', 'unread', 'favorites', 'latest'];
+function isToday(value?: string) {
+  if (!value) return false;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.toDateString() === new Date().toDateString();
+}
+const presetMatches: Record<SelectionPreset, (article: Article) => boolean> = {
+  today: (article) => isToday(article.published_at),
+  unread: (article) => !article.is_read,
+  favorites: (article) => !!article.is_favorite,
+  latest: () => true,
+};
+/** Articles a preset would pick, newest first, up to the report's limit. */
+function presetArticles(preset: SelectionPreset) {
+  const matching = candidates.filter(presetMatches[preset]);
+  if (preset === 'latest' || preset === 'today') {
+    matching.sort(
+      (a, b) => new Date(b.published_at || 0).getTime() - new Date(a.published_at || 0).getTime()
+    );
+  }
+  return matching.slice(0, preset === 'latest' ? 10 : maxArticles);
+}
+// Candidates are frozen when the dialog opens, so the preset picks are too.
+const presetPicks = Object.fromEntries(
+  selectionPresets.map((preset) => [preset, presetArticles(preset)])
+) as Record<SelectionPreset, Article[]>;
+function applyPreset(preset: SelectionPreset) {
+  selected.value = new Set(presetPicks[preset].map((article) => article.id));
+  selectedOnly.value = false;
+  articleFilter.value = '';
+}
+
+const focusPresets = ['keyPoints', 'actions', 'debates', 'technical'] as const;
+function applyFocusPreset(preset: (typeof focusPresets)[number]) {
+  focus.value = t(`article.report.focusPresets.${preset}.text`);
+}
+
 const available = computed(
   () => sources.value.filter((source) => source.kind !== 'missing').length
 );
@@ -174,6 +212,28 @@ async function copyReport() {
             <legend class="font-medium">
               {{ t('article.report.selection', { count: ids.length, max: maxArticles }) }}
             </legend>
+            <div
+              class="flex flex-wrap items-center gap-1.5"
+              role="group"
+              :aria-label="t('article.report.presets.label')"
+              data-testid="report-presets"
+            >
+              <span class="text-xs text-text-secondary">{{ t('article.report.presets.label') }}</span>
+              <button
+                v-for="preset in selectionPresets"
+                :key="preset"
+                type="button"
+                class="report-chip"
+                :data-preset="preset"
+                :disabled="presetPicks[preset].length === 0"
+                @click="applyPreset(preset)"
+              >
+                {{ t(`article.report.presets.${preset}`) }}
+                <span v-if="preset !== 'latest'" class="tabular-nums text-text-tertiary">{{
+                  presetPicks[preset].length
+                }}</span>
+              </button>
+            </div>
             <div class="flex items-center gap-2">
               <input
                 v-model="articleFilter"
@@ -248,6 +308,24 @@ async function copyReport() {
                 data-testid="report-focus"
               />
             </label>
+            <div
+              class="flex flex-wrap gap-1.5"
+              role="group"
+              :aria-label="t('article.report.focusPresets.label')"
+              data-testid="report-focus-presets"
+            >
+              <button
+                v-for="preset in focusPresets"
+                :key="preset"
+                type="button"
+                class="report-chip"
+                :disabled="generating"
+                :title="t(`article.report.focusPresets.${preset}.text`)"
+                @click="applyFocusPreset(preset)"
+              >
+                {{ t(`article.report.focusPresets.${preset}.label`) }}
+              </button>
+            </div>
           </div>
         </div>
         <div class="overlay-divider border-t pt-4">
@@ -403,6 +481,32 @@ async function copyReport() {
 </template>
 
 <style scoped>
+.report-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--text-primary);
+}
+
+.report-chip:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+}
+
+.report-chip:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.report-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .report-result {
   max-width: 72ch;
   margin-inline: auto;

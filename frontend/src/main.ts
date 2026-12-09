@@ -3,6 +3,9 @@ import { createPinia } from 'pinia';
 import i18n, { locale } from './i18n';
 import './style.css';
 import { setSettingsFromRawData } from './composables/core/useSettings';
+import { installSignInRedirect } from './utils/signInRedirect';
+
+installSignInRedirect();
 
 // Initialize language setting before mounting
 async function initializeApp() {

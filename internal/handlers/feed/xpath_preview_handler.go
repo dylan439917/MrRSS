@@ -12,6 +12,16 @@ import (
 	"MrRSS/internal/models"
 )
 
+// @Summary      Preview a web page for XPath selection
+// @Description  Fetch a web page and return its element tree, used to pick XPath expressions for an XPath feed.
+// @Tags         feeds
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  true  "Preview request (url, proxy_enabled, proxy_url)"
+// @Success      200  {object}  feed.XPathPreviewNode
+// @Failure      400  {object}  response.APIResponse  "Invalid request"
+// @Failure      502  {object}  response.APIResponse  "The page could not be loaded"
+// @Router       /feeds/xpath-preview [post]
 func HandleXPathPreview(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		response.Error(w, nil, http.StatusMethodNotAllowed)

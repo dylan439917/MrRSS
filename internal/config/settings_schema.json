@@ -410,6 +410,13 @@
       "encrypted": false,
       "frontend_key": "sidebar_pinned_items"
     },
+    "feed_view_overrides": {
+      "type": "string",
+      "default": "{}",
+      "category": "reading",
+      "encrypted": false,
+      "frontend_key": "feed_view_overrides"
+    },
     "date_format": {
       "type": "string",
       "default": "locale",
@@ -997,6 +1004,13 @@
       "category": "reading",
       "encrypted": false,
       "frontend_key": "contentLineHeight"
+    },
+    "content_width": {
+      "type": "string",
+      "default": "standard",
+      "category": "reading",
+      "encrypted": false,
+      "frontend_key": "content_width"
     },
     "ui_font_family": {
       "type": "string",

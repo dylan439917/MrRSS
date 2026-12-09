@@ -19,6 +19,10 @@ interface SummaryResult {
   used_fallback?: boolean;
   thinking?: string;
   error?: string;
+  /** How the summary was made: the AI, the local algorithm, the feed, or a saved copy. */
+  source?: 'ai' | 'local' | 'rss' | 'saved';
+  /** The AI model that wrote it, when known. */
+  model?: string;
 }
 
 export function useArticleSummary() {
@@ -53,7 +57,9 @@ export function useArticleSummary() {
   async function generateSummary(
     article: Article,
     content?: string,
-    force: boolean = false
+    force: boolean = false,
+    /** Summarize with this AI profile instead of the configured provider. */
+    profileId?: number
   ): Promise<SummaryResult | null> {
     if (!summarySettings.value.enabled) {
       return null;
@@ -94,6 +100,7 @@ export function useArticleSummary() {
           article_id: article.id,
           length: summarySettings.value.length,
           content: content,
+          ...(profileId ? { profile_id: profileId } : {}),
         }),
         signal: controller?.signal,
       });

@@ -49,6 +49,52 @@ export default {
           hover: 'var(--accent-hover)',
         },
         border: 'var(--border-color)',
+        // Semantic design tokens (src/styles/tokens.css).
+        surface: {
+          canvas: 'var(--surface-canvas)',
+          sidebar: 'var(--surface-sidebar)',
+          raised: 'var(--surface-raised)',
+          sunken: 'var(--surface-sunken)',
+          hover: 'var(--surface-hover)',
+          active: 'var(--surface-active)',
+          selected: 'var(--surface-selected)',
+          'selected-strong': 'var(--surface-selected-strong)',
+        },
+        line: {
+          subtle: 'var(--line-subtle)',
+          strong: 'var(--line-strong)',
+        },
+      },
+      textColor: {
+        quaternary: 'var(--text-quaternary)',
+        'on-accent': 'var(--text-on-accent)',
+      },
+      borderRadius: {
+        'token-xs': 'var(--radius-xs)',
+        'token-sm': 'var(--radius-sm)',
+        'token-md': 'var(--radius-md)',
+        'token-lg': 'var(--radius-lg)',
+        'token-xl': 'var(--radius-xl)',
+      },
+      boxShadow: {
+        'token-xs': 'var(--shadow-xs)',
+        'token-sm': 'var(--shadow-sm)',
+        'token-md': 'var(--shadow-md)',
+        'token-lg': 'var(--shadow-lg)',
+      },
+      transitionTimingFunction: {
+        standard: 'var(--ease-standard)',
+        emphasized: 'var(--ease-emphasized)',
+        exit: 'var(--ease-exit)',
+      },
+      transitionDuration: {
+        fast: 'var(--duration-fast)',
+        normal: 'var(--duration-normal)',
+        slow: 'var(--duration-slow)',
+      },
+      maxWidth: {
+        reading: 'var(--reading-measure)',
+        'reading-wide': 'var(--reading-measure-wide)',
       },
     },
   },

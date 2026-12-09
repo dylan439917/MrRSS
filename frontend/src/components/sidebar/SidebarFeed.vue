@@ -166,7 +166,11 @@ function handleDragEnd() {
 <style scoped>
 @reference "../../style.css";
 .feed-item {
-  @apply px-2 sm:px-3 py-1.5 sm:py-2 cursor-pointer rounded-md text-xs sm:text-sm text-text-primary flex items-center gap-1 hover:bg-bg-tertiary transition-colors;
+  @apply px-2 sm:px-3 py-1.5 sm:py-2 cursor-pointer rounded-md text-xs sm:text-sm text-text-primary flex items-center gap-1 transition-colors;
+}
+
+.feed-item:hover {
+  background-color: var(--surface-hover);
 }
 
 /* Compact mode: reduce padding and gap */
@@ -244,7 +248,8 @@ function handleDragEnd() {
   }
 }
 .feed-item.active {
-  @apply bg-bg-tertiary text-accent font-medium;
+  @apply text-accent font-medium;
+  background-color: var(--surface-selected);
 }
 
 /* Dragging state styles */
@@ -279,15 +284,8 @@ function handleDragEnd() {
 
 .unread-badge {
   @apply text-[9px] sm:text-[10px] font-medium rounded-full min-w-[14px] sm:min-w-[16px] h-[14px] sm:h-[16px] px-0.5 sm:px-1 flex items-center justify-center;
-  background-color: rgba(120, 120, 120, 0.15);
-  color: #666666;
-}
-</style>
-
-<style>
-@reference "../../style.css";
-.dark-mode .unread-badge {
-  background-color: rgba(100, 100, 100, 0.4) !important;
-  color: #d0d0d0 !important;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--surface-active);
+  color: var(--text-secondary);
 }
 </style>

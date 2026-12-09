@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, nextTick, ref, watch, onMounted, onUnmounted } from 'vue';
 import ActivityBar from './ActivityBar.vue';
 import FeedList from './FeedList.vue';
 
@@ -15,6 +15,13 @@ const emit = defineEmits<{
 
 const isFeedListPinned = ref(localStorage.getItem('FeedListPinned') !== 'false');
 const sidebarRoot = ref<HTMLElement | null>(null);
+// Desktop widths dock the expanded sidebar; narrower windows float it as a drawer.
+const desktopQuery = window.matchMedia('(min-width: 768px)');
+const isDesktop = ref(desktopQuery.matches);
+const syncDesktop = (event: MediaQueryListEvent) => (isDesktop.value = event.matches);
+// A docked, expanded sidebar carries every navigation control itself, so the
+// icon rail is only shown while it is collapsed or floating.
+const showRail = computed(() => !(props.isOpen && isFeedListPinned.value && isDesktop.value));
 let drawerOpener: HTMLElement | null = null;
 watch(() => props.isOpen, async (open) => {
   if (!open || (isFeedListPinned.value && window.innerWidth >= 768)) return;
@@ -69,18 +76,20 @@ onMounted(() => {
   document.addEventListener('pointerdown', collapseFloatingFeedList, true);
   document.addEventListener('focusin', collapseFloatingFeedList);
   window.addEventListener('blur', collapseFloatingFeedList);
+  desktopQuery.addEventListener('change', syncDesktop);
 });
 onUnmounted(() => {
   window.removeEventListener('toggle-feed-list', toggleFeedList);
   document.removeEventListener('pointerdown', collapseFloatingFeedList, true);
   document.removeEventListener('focusin', collapseFloatingFeedList);
   window.removeEventListener('blur', collapseFloatingFeedList);
+  desktopQuery.removeEventListener('change', syncDesktop);
 });
 </script>
 
 <template>
   <div ref="sidebarRoot" class="compact-sidebar-wrapper flex h-full relative">
-    <div class="sidebar-toggle-container">
+    <div v-show="showRail" class="sidebar-toggle-container">
       <ActivityBar
         :is-feed-list-expanded="isOpen"
         @add-feed="emitShowAddFeed"

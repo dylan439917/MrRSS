@@ -47,6 +47,17 @@ func sanitizeValue(value string) string {
 
 // HandleSettings handles GET and POST requests for application settings.
 // Uses the definition-driven approach from settings_base.go for cleaner code.
+// @Summary      Get or save settings
+// @Description  GET returns every setting as a string map, including decrypted credentials such as API keys and passwords, so restrict access to this endpoint. POST saves the given settings (keys that are left out or empty keep their values) and returns all settings.
+// @Tags         settings
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  false  "POST only: settings to save, as key/value strings"
+// @Success      200  {object}  map[string]string  "All settings"
+// @Failure      400  {object}  response.APIResponse  "Invalid settings"
+// @Failure      500  {object}  response.APIResponse  "Settings could not be saved"
+// @Router       /settings [get]
+// @Router       /settings [post]
 func HandleSettings(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { PhTextT, PhTextIndent, PhTextAa } from '@phosphor-icons/vue';
-import { SettingGroup, SettingItem, NumberControl } from '@/components/settings';
+import { PhTextT, PhTextIndent, PhTextAa, PhArrowsOutLineHorizontal } from '@phosphor-icons/vue';
+import { SettingGroup, SettingItem, NumberControl, SelectControl } from '@/components/settings';
+import { CONTENT_WIDTHS, normalizeContentWidth } from '@/utils/readingLayout';
 import FontFamilySelect from '@/components/settings/FontFamilySelect.vue';
 import '@/components/settings/styles.css';
 import type { SettingsData } from '@/types/settings';
@@ -26,6 +27,14 @@ const displayContentSize = computed(() => {
 const displayLineHeight = computed(() => {
   return parseFloat(props.settings.content_line_height as any) || 1.6;
 });
+
+const contentWidth = computed(() => normalizeContentWidth(props.settings.content_width));
+const contentWidthOptions = computed(() =>
+  CONTENT_WIDTHS.map((width) => ({
+    value: width,
+    label: t(`setting.typography.contentWidth${width[0].toUpperCase()}${width.slice(1)}`),
+  }))
+);
 
 function updateSetting(key: keyof SettingsData, value: any) {
   emit('update:settings', {
@@ -66,6 +75,20 @@ function updateSetting(key: keyof SettingsData, value: any) {
         @update:model-value="
           (v) => updateSetting('content_line_height', isNaN(v) ? '1.6' : v.toString())
         "
+      />
+    </SettingItem>
+
+    <!-- Reading Width -->
+    <SettingItem
+      data-setting-id="setting.typography.contentWidth"
+      :icon="PhArrowsOutLineHorizontal"
+      :title="t('setting.typography.contentWidth')"
+      :description="t('setting.typography.contentWidthDesc')"
+    >
+      <SelectControl
+        :model-value="contentWidth"
+        :options="contentWidthOptions"
+        @update:model-value="updateSetting('content_width', String($event))"
       />
     </SettingItem>
   </SettingGroup>

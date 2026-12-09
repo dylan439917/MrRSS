@@ -114,4 +114,66 @@ describe('useArticleRendering', () => {
       await expect(enhanceRendering('.non-existent')).resolves.not.toThrow();
     });
   });
+
+  describe('code block frames', () => {
+    const labels = { copy: () => 'Copy', copied: () => 'Copied', copyFailed: () => 'Failed' };
+
+    it('wraps each block once with its language and a copy button', async () => {
+      const copyText = vi.fn().mockResolvedValue(true);
+      const { enhanceRendering, decorateCodeBlocks } = useArticleRendering({
+        codeBlockLabels: labels,
+        copyText,
+      });
+      container.innerHTML = '<pre><code class="language-go">fmt.Println("hi")</code></pre>';
+      await enhanceRendering('.prose-content');
+      decorateCodeBlocks(container);
+
+      const frames = container.querySelectorAll('.code-block');
+      expect(frames).toHaveLength(1);
+      expect(frames[0].querySelector('.code-block__lang')?.textContent).toBe('go');
+      const pre = frames[0].querySelector('pre')!;
+      expect(pre.textContent).toBe('fmt.Println("hi")');
+      expect(pre.textContent).not.toContain('Copy');
+
+      const button = frames[0].querySelector<HTMLButtonElement>('.code-block__copy')!;
+      button.click();
+      await vi.waitFor(() => expect(button.textContent).toBe('Copied'));
+      expect(copyText).toHaveBeenCalledWith('fmt.Println("hi")');
+    });
+
+    it('reports a failed copy', async () => {
+      const { decorateCodeBlocks } = useArticleRendering({
+        codeBlockLabels: labels,
+        copyText: vi.fn().mockResolvedValue(false),
+      });
+      container.innerHTML = '<pre>plain</pre>';
+      decorateCodeBlocks(container);
+      const button = container.querySelector<HTMLButtonElement>('.code-block__copy')!;
+      button.click();
+      await vi.waitFor(() => expect(button.dataset.state).toBe('failed'));
+      expect(button.textContent).toBe('Failed');
+    });
+
+    it('adds no button without labels', () => {
+      const { decorateCodeBlocks } = useArticleRendering();
+      container.innerHTML = '<pre>plain</pre>';
+      decorateCodeBlocks(container);
+      expect(container.querySelector('.code-block')).not.toBeNull();
+      expect(container.querySelector('.code-block__copy')).toBeNull();
+    });
+  });
+
+  describe('wrapTables', () => {
+    it('puts each table in one focusable scroll container', () => {
+      const { wrapTables } = useArticleRendering();
+      container.innerHTML = '<table><tr><td>a</td></tr></table><p>after</p>';
+      wrapTables(container);
+      wrapTables(container);
+      const wrappers = container.querySelectorAll('.table-scroll');
+      expect(wrappers).toHaveLength(1);
+      expect(wrappers[0].querySelector('table')).not.toBeNull();
+      expect((wrappers[0] as HTMLElement).tabIndex).toBe(0);
+      expect(container.lastElementChild?.tagName).toBe('P');
+    });
+  });
 });
