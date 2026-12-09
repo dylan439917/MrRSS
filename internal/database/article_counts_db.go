@@ -63,164 +63,71 @@ func (db *DB) GetUnreadCountsForAllFeeds() (map[int64]int, error) {
 	return counts, rows.Err()
 }
 
-// GetFavoriteCountsForAllFeeds returns a map of feed_id to favorite article count.
-func (db *DB) GetFavoriteCountsForAllFeeds() (map[int64]int, error) {
-	db.WaitForReady()
-	rows, err := db.Query(`
-		SELECT feed_id, COUNT(*)
-		FROM articles
-		WHERE is_favorite = 1 AND is_hidden = 0
-		GROUP BY feed_id
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	counts := make(map[int64]int)
-	for rows.Next() {
-		var feedID int64
-		var count int
-		if err := rows.Scan(&feedID, &count); err != nil {
-			log.Println("Error scanning favorite count:", err)
-			continue
-		}
-		counts[feedID] = count
-	}
-	return counts, rows.Err()
+// FeedFilterCounts holds, per feed, the article counts behind the sidebar's
+// smart lists. A feed without matching articles is absent from a map.
+type FeedFilterCounts struct {
+	Unread          map[int64]int
+	Favorites       map[int64]int
+	FavoritesUnread map[int64]int
+	ReadLater       map[int64]int
+	ReadLaterUnread map[int64]int
+	Images          map[int64]int
+	ImagesUnread    map[int64]int
 }
 
-// GetReadLaterCountsForAllFeeds returns a map of feed_id to read_later article count.
-func (db *DB) GetReadLaterCountsForAllFeeds() (map[int64]int, error) {
-	db.WaitForReady()
-	rows, err := db.Query(`
-		SELECT feed_id, COUNT(*)
+// GetFilterCountsForAllFeeds counts every smart list in one pass over the
+// visible articles.
+func (db *DB) GetFilterCountsForAllFeeds(ctx context.Context) (*FeedFilterCounts, error) {
+	select {
+	case <-db.ready:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	rows, err := db.QueryContext(ctx, `
+		SELECT feed_id,
+		       SUM(is_read = 0),
+		       SUM(is_favorite = 1),
+		       SUM(is_favorite = 1 AND is_read = 0),
+		       SUM(is_read_later = 1),
+		       SUM(is_read_later = 1 AND is_read = 0),
+		       SUM(image_url IS NOT NULL AND image_url != ''),
+		       SUM(image_url IS NOT NULL AND image_url != '' AND is_read = 0)
 		FROM articles
-		WHERE is_read_later = 1 AND is_hidden = 0
-		GROUP BY feed_id
-	`)
+		WHERE is_hidden = 0
+		GROUP BY feed_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	counts := make(map[int64]int)
+	counts := &FeedFilterCounts{
+		Unread:          map[int64]int{},
+		Favorites:       map[int64]int{},
+		FavoritesUnread: map[int64]int{},
+		ReadLater:       map[int64]int{},
+		ReadLaterUnread: map[int64]int{},
+		Images:          map[int64]int{},
+		ImagesUnread:    map[int64]int{},
+	}
+	targets := []map[int64]int{
+		counts.Unread, counts.Favorites, counts.FavoritesUnread,
+		counts.ReadLater, counts.ReadLaterUnread, counts.Images, counts.ImagesUnread,
+	}
 	for rows.Next() {
 		var feedID int64
-		var count int
-		if err := rows.Scan(&feedID, &count); err != nil {
-			log.Println("Error scanning read_later count:", err)
-			continue
+		values := make([]int, len(targets))
+		dest := []interface{}{&feedID}
+		for i := range values {
+			dest = append(dest, &values[i])
 		}
-		counts[feedID] = count
-	}
-	return counts, rows.Err()
-}
-
-// GetImageModeCountsForAllFeeds returns a map of feed_id to image article count.
-func (db *DB) GetImageModeCountsForAllFeeds() (map[int64]int, error) {
-	db.WaitForReady()
-	rows, err := db.Query(`
-		SELECT feed_id, COUNT(*)
-		FROM articles
-		WHERE (image_url IS NOT NULL AND image_url != '') AND is_hidden = 0
-		GROUP BY feed_id
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	counts := make(map[int64]int)
-	for rows.Next() {
-		var feedID int64
-		var count int
-		if err := rows.Scan(&feedID, &count); err != nil {
-			log.Println("Error scanning image mode count:", err)
-			continue
+		if err := rows.Scan(dest...); err != nil {
+			return nil, err
 		}
-		counts[feedID] = count
-	}
-	return counts, rows.Err()
-}
-
-// GetImageUnreadCountsForAllFeeds returns a map of feed_id to unread image article count.
-func (db *DB) GetImageUnreadCountsForAllFeeds() (map[int64]int, error) {
-	db.WaitForReady()
-	rows, err := db.Query(`
-		SELECT feed_id, COUNT(*)
-		FROM articles
-		WHERE (image_url IS NOT NULL AND image_url != '') AND is_read = 0 AND is_hidden = 0
-		GROUP BY feed_id
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	counts := make(map[int64]int)
-	for rows.Next() {
-		var feedID int64
-		var count int
-		if err := rows.Scan(&feedID, &count); err != nil {
-			log.Println("Error scanning image unread count:", err)
-			continue
+		for i, value := range values {
+			if value > 0 {
+				targets[i][feedID] = value
+			}
 		}
-		counts[feedID] = count
-	}
-	return counts, rows.Err()
-}
-
-// GetFavoriteUnreadCountsForAllFeeds returns a map of feed_id to favorite AND unread article count.
-func (db *DB) GetFavoriteUnreadCountsForAllFeeds() (map[int64]int, error) {
-	db.WaitForReady()
-	rows, err := db.Query(`
-		SELECT feed_id, COUNT(*)
-		FROM articles
-		WHERE is_favorite = 1 AND is_read = 0 AND is_hidden = 0
-		GROUP BY feed_id
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	counts := make(map[int64]int)
-	for rows.Next() {
-		var feedID int64
-		var count int
-		if err := rows.Scan(&feedID, &count); err != nil {
-			log.Println("Error scanning favorite unread count:", err)
-			continue
-		}
-		counts[feedID] = count
-	}
-	return counts, rows.Err()
-}
-
-// GetReadLaterUnreadCountsForAllFeeds returns a map of feed_id to read_later AND unread article count.
-func (db *DB) GetReadLaterUnreadCountsForAllFeeds() (map[int64]int, error) {
-	db.WaitForReady()
-	rows, err := db.Query(`
-		SELECT feed_id, COUNT(*)
-		FROM articles
-		WHERE is_read_later = 1 AND is_read = 0 AND is_hidden = 0
-		GROUP BY feed_id
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	counts := make(map[int64]int)
-	for rows.Next() {
-		var feedID int64
-		var count int
-		if err := rows.Scan(&feedID, &count); err != nil {
-			log.Println("Error scanning read_later unread count:", err)
-			continue
-		}
-		counts[feedID] = count
 	}
 	return counts, rows.Err()
 }
