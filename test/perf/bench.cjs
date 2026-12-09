@@ -1,15 +1,20 @@
 // Usage: node bench.cjs <server-binary> <data-dir> <label>
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
+// The server requires an access token; scripts send a fixed one.
+const TOKEN = 'perf-test-token-0123456789';
+const AUTH = { Authorization: `Bearer ${TOKEN}` };
+const plainFetch = globalThis.fetch;
+globalThis.fetch = (url, init = {}) => plainFetch(url, { ...init, headers: { ...AUTH, ...(init.headers || {}) } });
 (async () => {
   const [bin, dataDir, label] = process.argv.slice(2);
   const port = 1330;
-  const srv = spawn(bin, ['--host', '127.0.0.1', '--port', String(port), '--data-dir', dataDir], { stdio: 'ignore' });
+  const srv = spawn(bin, ['--host', '127.0.0.1', '--port', String(port), '--data-dir', dataDir], { stdio: 'ignore', env: { ...process.env, MRRSS_API_TOKEN: TOKEN } });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 300)); }
   const out = { label };
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ extraHTTPHeaders: AUTH, viewport: { width: 1440, height: 900 } });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));

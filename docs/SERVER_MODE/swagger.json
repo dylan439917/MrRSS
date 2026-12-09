@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "MrRSS is a modern, cross-platform desktop RSS reader with auto-translation, smart feed discovery, and AI-powered summarization.",
+        "description": "MrRSS is a modern, cross-platform desktop RSS reader with auto-translation, smart feed discovery, and AI-powered summarization.\nIn server mode every endpoint except /version requires the access token, sent as \"Authorization: Bearer \u003ctoken\u003e\". The token is printed when the server starts; it comes from the MRRSS_API_TOKEN environment variable or the api_token file in the data directory. Browsers sign in at /login instead.",
         "title": "MrRSS API",
         "contact": {
             "name": "API Support",
@@ -8305,10 +8305,15 @@
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "description": "Type \"Bearer\" followed by a space and JWT token.",
+            "description": "Type \"Bearer\" followed by a space and the server's access token.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"
         }
-    }
+    },
+    "security": [
+        {
+            "BearerAuth": []
+        }
+    ]
 }

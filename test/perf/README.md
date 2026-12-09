@@ -32,4 +32,4 @@ Each script takes the server binary and a data directory (use a fresh copy of
 | `gallery-layout.cjs <bin> <dir> <out>` | Checks the virtualised gallery for overlapping cards, uneven gaps and drift when scrolling up, and saves screenshots. Serves images of varied height on 127.0.0.1:8790; point the image feeds' `image_url` there first (see the module log) |
 | `settings-events.cjs <bin> <dir>` | How many settings requests one `settings-updated` event causes |
 
-Run them with Node from a directory where `require('playwright')` resolves.
+Run them with Node from a directory where `require('playwright')` resolves. The scripts start the server with a fixed `MRRSS_API_TOKEN` and send it with every request, so they also work against builds that require an access token.

@@ -64,14 +64,22 @@ const fixtureServer = createServer((req, res) => {
   res.end(readFileSync(file));
 }).listen(fixturePort, '127.0.0.1');
 
+// The server requires an access token; a fixed one keeps runs reproducible.
+// Builds from before the token was introduced ignore it.
+const token = 'visual-test-token-0123456789';
+const authorization = { Authorization: `Bearer ${token}` };
 const app = spawn(
   serverBin,
   ['--host', '127.0.0.1', '--port', String(port), '--data-dir', dataDir],
   {
     stdio: ['ignore', 'ignore', 'inherit'],
+    env: { ...process.env, MRRSS_API_TOKEN: token },
   }
 );
 const base = `http://127.0.0.1:${port}`;
+const plainFetch = globalThis.fetch;
+globalThis.fetch = (url, init = {}) =>
+  plainFetch(url, { ...init, headers: { ...authorization, ...(init.headers || {}) } });
 
 const cleanup = () => {
   app.kill();
@@ -135,6 +143,7 @@ try {
   const shots = [];
   for (const scheme of ['light', 'dark']) {
     const page = await browser.newPage({
+      extraHTTPHeaders: authorization,
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
       colorScheme: scheme,

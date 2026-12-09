@@ -24,6 +24,7 @@ import (
 	handlers "MrRSS/internal/handlers/core"
 	"MrRSS/internal/network"
 	"MrRSS/internal/routes"
+	"MrRSS/internal/serverauth"
 	"MrRSS/internal/translation"
 	"MrRSS/internal/utils/fileutil"
 	"MrRSS/internal/utils/httputil"
@@ -34,6 +35,7 @@ import (
 // @title           MrRSS API
 // @version         1.4.2
 // @description     MrRSS is a modern, cross-platform desktop RSS reader with auto-translation, smart feed discovery, and AI-powered summarization.
+// @description     In server mode every endpoint except /version requires the access token, sent as "Authorization: Bearer <token>". The token is printed when the server starts; it comes from the MRRSS_API_TOKEN environment variable or the api_token file in the data directory. Browsers sign in at /login instead.
 
 // @contact.name   API Support
 // @contact.url    https://github.com/DevXDojo/MrRSS
@@ -48,7 +50,9 @@ import (
 // @securityDefinitions.apikey BearerAuth
 // @in header
 // @name Authorization
-// @description Type "Bearer" followed by a space and JWT token.
+// @description Type "Bearer" followed by a space and the server's access token.
+
+// @security BearerAuth
 
 var debugLogging = os.Getenv("MRRSS_DEBUG") != ""
 
@@ -74,9 +78,10 @@ func main() {
 		fileutil.SetServerMode(v)
 		return nil
 	})
-	host := flag.String("host", "0.0.0.0", "Host to listen on in server mode")
+	host := flag.String("host", "127.0.0.1", "Host to listen on in server mode (use 0.0.0.0 to accept connections from other devices)")
 	port := flag.String("port", "1234", "Port to listen on in server mode")
 	dataDirOption := flag.String("data-dir", "", "Data directory (defaults to MRRSS_DATA_DIR or ./data)")
+	noAuth := flag.Bool("no-auth", false, "Serve the API without an access token (only behind a proxy that authenticates)")
 	flag.Parse()
 	if err := fileutil.ConfigureDataDir(*dataDirOption); err != nil {
 		log.Fatal(err)
@@ -172,9 +177,32 @@ func main() {
 
 	fileServer := httputil.CompressStatic(http.FileServer(http.FS(frontendFS)))
 
-	combinedHandler := &routes.AssetHandler{
+	var combinedHandler http.Handler = &routes.AssetHandler{
 		API:      apiMux,
 		Frontend: fileServer,
+	}
+
+	// The API returns credentials (API keys, reader passwords) and can change
+	// every setting, so it requires an access token unless explicitly disabled.
+	if *noAuth {
+		log.Println("WARNING: --no-auth is set: anyone who can reach this server can read your settings, including API keys and passwords.")
+	} else {
+		dataDir, err := fileutil.GetDataDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		token, source, generated, err := serverauth.LoadToken(dataDir)
+		if err != nil {
+			log.Fatalf("Access token: %v", err)
+		}
+		if generated {
+			log.Printf("Generated a new access token and saved it in %s", source)
+		} else {
+			log.Printf("Access token loaded from %s", source)
+		}
+		log.Printf("Access token: %s", token)
+		log.Printf("Sign in at http://%s:%s/login, or send \"Authorization: Bearer <token>\" with API requests.", *host, *port)
+		combinedHandler = serverauth.New(token).Middleware(combinedHandler)
 	}
 
 	log.Printf("Starting in headless server mode on http://%s:%s", *host, *port)

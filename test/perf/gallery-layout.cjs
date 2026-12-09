@@ -1,5 +1,10 @@
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
+// The server requires an access token; scripts send a fixed one.
+const TOKEN = 'perf-test-token-0123456789';
+const AUTH = { Authorization: `Bearer ${TOKEN}` };
+const plainFetch = globalThis.fetch;
+globalThis.fetch = (url, init = {}) => plainFetch(url, { ...init, headers: { ...AUTH, ...(init.headers || {}) } });
 (async () => {
   const [bin, dataDir, outDir] = process.argv.slice(2);
   const http = require('http');
@@ -9,11 +14,11 @@ const { spawn } = require('child_process');
     r.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=3600' });
     r.end(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${h}"><rect width="400" height="${h}" fill="hsl(${id % 360},55%,60%)"/><text x="20" y="40" font-size="28">${id} · ${h}px</text></svg>`);
   }).listen(8790, '127.0.0.1');
-  const srv = spawn(bin, ['--host', '127.0.0.1', '--port', '1339', '--data-dir', dataDir], { stdio: 'ignore' });
+  const srv = spawn(bin, ['--host', '127.0.0.1', '--port', '1339', '--data-dir', dataDir], { stdio: 'ignore', env: { ...process.env, MRRSS_API_TOKEN: TOKEN } });
   const base = 'http://127.0.0.1:1339';
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 300)); }
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ extraHTTPHeaders: AUTH, viewport: { width: 1440, height: 900 } });
   await page.goto(base); await page.locator('[data-article-id]').first().waitFor(); await page.waitForTimeout(1500);
   await page.getByRole('radio', { name: 'Pictures' }).click(); await page.waitForTimeout(1500);
   const sc = '[data-testid="gallery-scroll"]';

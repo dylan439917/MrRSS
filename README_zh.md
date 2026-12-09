@@ -238,6 +238,8 @@ docker run -d -p 1234:1234 ghcr.io/devxdojo/mrrss:latest-amd64
 docker run -d -p 1234:1234 ghcr.io/devxdojo/mrrss:latest-arm64
 ```
 
+服务器需要访问令牌，令牌会在启动时打印出来。浏览器登录和 API 调用方式见[浏览器界面](docs/SERVER_MODE/README.md#access-token--访问令牌)。
+
 请参阅[服务器模式 API 文档](docs/SERVER_MODE/swagger.json)以获取完整的 API 参考。
 如需让 Codex 通过该 API 操作 MrRSS，请安装 release 中的 skills 包，详见 [MrRSS Skills](docs/SKILLS.zh.md)。
 
