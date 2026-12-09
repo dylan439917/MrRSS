@@ -22,7 +22,7 @@ func requestProvider(r *http.Request) string {
 
 // HandleSyncFeed syncs articles for a single FreshRSS feed
 // @Summary      Sync single FreshRSS feed
-// @Description  Synchronize articles for a specific FreshRSS feed/stream
+// @Description  Synchronize articles for a specific FreshRSS feed/stream. The same handler serves Miniflux at /miniflux/sync-feed
 // @Tags         freshrss
 // @Accept       json
 // @Produce      json
@@ -31,6 +31,7 @@ func requestProvider(r *http.Request) string {
 // @Failure      400  {object}  map[string]string  "Bad request (FreshRSS disabled or stream_id missing)"
 // @Failure      500  {object}  map[string]string  "Internal server error"
 // @Router       /freshrss/sync-feed [post]
+// @Router       /miniflux/sync-feed [post]
 func HandleSyncFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		response.Error(w, nil, http.StatusMethodNotAllowed)
@@ -63,7 +64,7 @@ func HandleSyncFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 
 // HandleSync performs bidirectional synchronization with FreshRSS server
 // @Summary      Sync with FreshRSS
-// @Description  Perform bidirectional synchronization with FreshRSS server (pull and push changes)
+// @Description  Perform bidirectional synchronization with FreshRSS server (pull and push changes). The same handler serves Miniflux at /miniflux/sync
 // @Tags         freshrss
 // @Accept       json
 // @Produce      json
@@ -71,6 +72,7 @@ func HandleSyncFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string  "Bad request (FreshRSS disabled or incomplete settings)"
 // @Failure      500  {object}  map[string]string  "Internal server error"
 // @Router       /freshrss/sync [post]
+// @Router       /miniflux/sync [post]
 func HandleSync(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	log.Printf("[HandleSync] Sync request received")
 	if r.Method != http.MethodPost {
@@ -97,12 +99,13 @@ func HandleSync(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 
 // HandleSyncStatus returns the current sync status
 // @Summary      Get FreshRSS sync status
-// @Description  Get the current synchronization status with FreshRSS
+// @Description  Get the current synchronization status with FreshRSS. The same handler serves Miniflux at /miniflux/status
 // @Tags         freshrss
 // @Accept       json
 // @Produce      json
 // @Success      200  {object}  map[string]interface{}  "Sync status (pending_changes, failed_items, last_sync_time, last_error, is_syncing)"
 // @Router       /freshrss/status [get]
+// @Router       /miniflux/status [get]
 func HandleSyncStatus(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		response.Error(w, nil, http.StatusMethodNotAllowed)
