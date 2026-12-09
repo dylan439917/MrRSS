@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /* eslint-disable vue/no-v-html */
-import { ref, computed, watch, onUnmounted, useId } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue';
 import {
   PhTextAlignLeft,
   PhSpinnerGap,
@@ -10,10 +10,12 @@ import {
   PhCaretDown,
   PhArrowsClockwise,
   PhCopy,
+  PhSparkle,
 } from '@phosphor-icons/vue';
 import { useI18n } from 'vue-i18n';
 import { openInBrowser } from '@/utils/browser';
 import { sanitizeArticleHTML } from '@/utils/articleHtml';
+import { useAIProfiles } from '@/composables/ai/useAIProfiles';
 
 interface Props {
   summaryResult: {
@@ -25,6 +27,8 @@ interface Props {
     used_fallback?: boolean;
     thinking?: string;
     error?: string;
+    source?: 'ai' | 'local' | 'rss' | 'saved';
+    model?: string;
   } | null;
   isLoadingSummary: boolean;
   translatedSummary?: {
@@ -52,12 +56,58 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'generate-summary': [];
+  /** Regenerate with the AI profile of this ID. */
+  'regenerate-with': [profileId: number];
 }>();
 
 const { t } = useI18n();
 const summaryContentId = useId();
 
 const showSummary = ref(true);
+const { profiles, fetchProfiles } = useAIProfiles();
+onMounted(() => {
+  if (!profiles.value.length) void fetchProfiles();
+});
+
+/** Where the summary came from, so an excerpt is never taken for AI output. */
+const sourceLabel = computed(() => {
+  const result = props.summaryResult;
+  if (!result?.summary) return '';
+  if (result.used_fallback) return t('article.summary.source.fallback');
+  switch (result.source) {
+    case 'ai':
+      return result.model
+        ? t('article.summary.source.aiModel', { model: result.model })
+        : t('article.summary.source.ai');
+    case 'local':
+      return t('article.summary.source.local');
+    case 'rss':
+      return t('article.summary.source.rss');
+    case 'saved':
+      return t('article.summary.source.saved');
+    default:
+      return '';
+  }
+});
+
+function chooseProfile(event: MouseEvent) {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  window.dispatchEvent(
+    new CustomEvent('open-context-menu', {
+      detail: {
+        x: rect.left,
+        y: rect.bottom + 4,
+        subject: t('article.summary.regenerateWith'),
+        items: profiles.value.map((profile) => ({
+          label: profile.model ? `${profile.name} · ${profile.model}` : profile.name,
+          action: String(profile.id),
+          icon: 'PhArrowsClockwise',
+        })),
+        callback: (action: string) => emit('regenerate-with', Number(action)),
+      },
+    })
+  );
+}
 const showThinking = ref(false);
 const isCopying = ref(false);
 
@@ -191,6 +241,9 @@ async function handleSummaryLinkClick(event: MouseEvent) {
         >
           <PhTextAlignLeft :size="16" class="shrink-0 text-accent" aria-hidden="true" />
           <span>{{ t('article.summary.articleSummary') }}</span>
+          <span v-if="sourceLabel" class="summary-source" data-testid="summary-source">
+            {{ sourceLabel }}
+          </span>
           <PhCaretDown
             :size="14"
             class="shrink-0 text-text-secondary transition-transform duration-200 motion-reduce:transition-none"
@@ -217,6 +270,19 @@ async function handleSummaryLinkClick(event: MouseEvent) {
           @click.stop="copySummary"
         >
           <PhCopy :size="18" />
+        </button>
+        <button
+          v-if="profiles.length"
+          type="button"
+          class="p-1.5 rounded hover:bg-bg-tertiary text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          :title="t('article.summary.regenerateWith')"
+          :aria-label="t('article.summary.regenerateWith')"
+          aria-haspopup="menu"
+          :disabled="isLoadingSummary"
+          data-testid="summary-regenerate-with"
+          @click.stop="chooseProfile"
+        >
+          <PhSparkle :size="18" aria-hidden="true" />
         </button>
         <!-- Regenerate Button -->
         <button
@@ -433,6 +499,16 @@ async function handleSummaryLinkClick(event: MouseEvent) {
 
 .prose a:hover {
   text-decoration: underline;
+}
+
+.summary-source {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
 }
 
 .summary-basis {

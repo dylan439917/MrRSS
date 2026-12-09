@@ -2,12 +2,14 @@ package summary
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 
 	"MrRSS/internal/ai"
 	"MrRSS/internal/handlers/core"
 	"MrRSS/internal/handlers/response"
+	"MrRSS/internal/models"
 	"MrRSS/internal/summary"
 	"MrRSS/internal/utils/textutil"
 )
@@ -18,8 +20,8 @@ import (
 // @Tags         summary
 // @Accept       json
 // @Produce      json
-// @Param        request  body      object  true  "Summarize request (article_id, length, content)"
-// @Success      200  {object}  map[string]interface{}  "Summary result (summary, html, sentence_count, is_too_short, cached, limit_reached, thinking)"
+// @Param        request  body      object  true  "Summarize request (article_id, length, content, optional profile_id to use that AI profile)"
+// @Success      200  {object}  map[string]interface{}  "Summary result (summary, html, sentence_count, is_too_short, cached, limit_reached, thinking, source: ai|local|rss|saved, model)"
 // @Failure      400  {object}  map[string]string  "Bad request (invalid length parameter)"
 // @Failure      500  {object}  map[string]string  "Internal server error"
 // @Router       /summarize [post]
@@ -33,11 +35,27 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 		ArticleID int64  `json:"article_id"`
 		Length    string `json:"length"`            // "short", "medium", "long"
 		Content   string `json:"content,omitempty"` // Optional: use provided content instead of fetching from DB
+		// Optional: summarize with this AI profile, whatever the configured
+		// provider. Used to regenerate a summary with another model.
+		ProfileID int64 `json:"profile_id,omitempty"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, err, http.StatusBadRequest)
 		return
+	}
+	if req.ProfileID < 0 {
+		response.Error(w, nil, http.StatusBadRequest)
+		return
+	}
+	var requestedProfile *models.AIProfile
+	if req.ProfileID > 0 {
+		profile, err := h.DB.GetAIProfile(req.ProfileID)
+		if err != nil || profile == nil {
+			response.Error(w, fmt.Errorf("AI profile %d not found", req.ProfileID), http.StatusBadRequest)
+			return
+		}
+		requestedProfile = profile
 	}
 
 	// Validate length parameter
@@ -58,6 +76,9 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 	provider, err := h.DB.GetSetting("summary_provider")
 	if err != nil || provider == "" {
 		provider = "local" // Default to local algorithm
+	}
+	if requestedProfile != nil {
+		provider = "ai"
 	}
 
 	if provider == "rss" {
@@ -91,7 +112,7 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 
 	// Check if article already has a cached generated summary in database.
 	// If content is provided (for on-the-fly summarization), skip this check.
-	if req.Content == "" {
+	if req.Content == "" && requestedProfile == nil {
 		article, err := h.DB.GetArticleByID(req.ArticleID)
 		if err == nil && article.Summary != "" && article.Summary != "<no content>" {
 			// Article has a cached summary, convert it to HTML and return
@@ -102,6 +123,8 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 				"sentence_count": 0, // We don't store this in DB
 				"is_too_short":   false,
 				"cached":         true,
+				// The database does not record how a saved summary was made.
+				"source": "saved",
 			})
 			return
 		}
@@ -127,6 +150,7 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 	var result summary.SummaryResult
 	usedFallback := false
 	limitReached := false
+	usedModel := ""
 
 	if provider == "ai" {
 		// Check if AI usage limit is reached - fallback to local if so
@@ -141,7 +165,14 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 			// Try to get AI config from ProfileProvider first
 			var apiKey, endpoint, model, customHeaders string
 			hasProfile := false
-			if h.AIProfileProvider != nil {
+			if requestedProfile != nil {
+				hasProfile = true
+				apiKey = requestedProfile.APIKey
+				endpoint = requestedProfile.Endpoint
+				model = requestedProfile.Model
+				customHeaders = requestedProfile.CustomHeaders
+				log.Printf("AI summary profile requested endpoint=%s model=%s", ai.RedactEndpoint(endpoint), model)
+			} else if h.AIProfileProvider != nil {
 				profile, err := h.AIProfileProvider.GetProfileForFeature(ai.FeatureSummary)
 				if err == nil && profile != nil {
 					hasProfile = true
@@ -196,6 +227,7 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 				usedFallback = true
 			} else {
 				result = aiResult
+				usedModel = model
 				if !result.IsTooShort {
 					_ = h.DB.IncrementStat("ai_summary")
 				}
@@ -228,6 +260,14 @@ func HandleSummarizeArticle(h *core.Handler, w http.ResponseWriter, r *http.Requ
 	}
 	if usedFallback {
 		resp["used_fallback"] = true
+	}
+	if provider == "ai" && !usedFallback {
+		resp["source"] = "ai"
+		if usedModel != "" {
+			resp["model"] = usedModel
+		}
+	} else {
+		resp["source"] = "local"
 	}
 
 	response.JSON(w, resp)

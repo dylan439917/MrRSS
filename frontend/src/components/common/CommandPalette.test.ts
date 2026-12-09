@@ -125,6 +125,22 @@ describe('CommandPalette', () => {
     expect(received).toHaveBeenCalledWith({ query: 'quantum computing' });
     wrapper.unmount();
   });
+
+  it('opens the reading report from words like "brief", leaving the gallery first', async () => {
+    const opened = vi.fn();
+    window.addEventListener('open-reading-report', opened);
+    const store = useAppStore();
+    store.currentFilter = 'imageGallery';
+    const { wrapper, input } = await openPalette();
+    await type(input, 'brief');
+    expect(options()[0]).toContain('article.report.paletteCommand');
+    key(input, 'Enter');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    window.removeEventListener('open-reading-report', opened);
+    expect(store.currentFilter).toBe('all');
+    expect(opened).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
 });
 
 describe('command palette shortcut', () => {

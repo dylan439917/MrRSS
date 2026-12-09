@@ -17,6 +17,7 @@ import {
   PhSquare,
   PhX,
   PhArticle,
+  PhSparkle,
   PhClockCountdown,
   PhEnvelopeOpen,
   PhEnvelopeSimple,
@@ -758,6 +759,7 @@ onMounted(async () => {
   window.addEventListener('refresh-articles', onRefreshArticles);
   // The mini player asks to open its episode
   window.addEventListener('open-podcast-episode', onOpenPodcastEpisode);
+  window.addEventListener('open-reading-report', openReadingReport);
   // Listen for toggle filter events (from keyboard shortcut)
   window.addEventListener('toggle-filter', onToggleFilter);
   // Listen for mark-all-read events (from keyboard shortcut)
@@ -879,6 +881,7 @@ watch(
 onBeforeUnmount(() => {
   store.setArticleNavigationContext(null);
   window.removeEventListener('open-podcast-episode', onOpenPodcastEpisode);
+  window.removeEventListener('open-reading-report', openReadingReport);
   cleanupTranslation();
   // Clear scroll throttle timer
   if (scrollThrottleTimer) {
@@ -1418,6 +1421,22 @@ const isUnreadEmptyState = computed(
 );
 const isFavoritesEmptyState = computed(() => store.currentFilter === 'favorites');
 
+const reportUnavailable = computed(
+  () =>
+    showingPrevious.value ||
+    store.isLoading ||
+    isFilterLoading.value ||
+    visibleArticles.value.length === 0
+);
+/** Opens the reading report on the articles the list shows. */
+function openReadingReport(): void {
+  if (reportUnavailable.value) {
+    window.showToast(t('article.report.nothingToSummarize'), 'info');
+    return;
+  }
+  reportArticles.value = [...visibleArticles.value];
+}
+
 /** The layout the skeleton imitates while the first page loads. */
 const skeletonLayout = computed(() =>
   isSocialTimeline.value
@@ -1577,14 +1596,24 @@ async function reloadArticleOrder(): Promise<void> {
               :weight="store.showOnlyUnread ? 'fill' : 'regular'"
             />
           </button>
+          <button
+            v-if="isSocialTimeline"
+            type="button"
+            class="text-text-secondary hover:text-text-primary hover:bg-bg-tertiary p-1 sm:p-1.5 rounded transition-colors disabled:opacity-50"
+            :title="t('article.report.summarizeTimeline')"
+            :aria-label="t('article.report.summarizeTimeline')"
+            :disabled="reportUnavailable"
+            data-testid="summarize-timeline"
+            @click="openReadingReport"
+          >
+            <PhSparkle :size="18" class="sm:w-5 sm:h-5" />
+          </button>
           <ArticleListMoreMenu
             ref="articleMoreMenu"
             :sort-order="store.articleSortOrder"
             :group-by="store.articleGroupBy"
             :filter-count="activeFilters.length"
-            :report-disabled="
-              showingPrevious || store.isLoading || isFilterLoading || visibleArticles.length === 0
-            "
+            :report-disabled="reportUnavailable"
             :selection-disabled="
               showingPrevious || store.isLoading || isFilterLoading || visibleArticles.length === 0
             "
@@ -1592,7 +1621,7 @@ async function reloadArticleOrder(): Promise<void> {
             @sort="changeArticleSortOrder"
             @group="changeArticleGrouping"
             @filter="showFilterModal = true"
-            @report="reportArticles = [...visibleArticles]"
+            @report="openReadingReport"
             @select="selectionMode ? exitSelectionMode() : enterSelectionMode($event)"
           />
           <div

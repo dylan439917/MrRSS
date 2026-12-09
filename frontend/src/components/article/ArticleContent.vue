@@ -42,7 +42,8 @@ interface SummaryResult {
   is_too_short: boolean;
   limit_reached?: boolean;
   used_fallback?: boolean;
-  source?: string;
+  source?: 'ai' | 'local' | 'rss' | 'saved';
+  model?: string;
   thinking?: string;
   error?: string;
 }
@@ -621,7 +622,7 @@ defineExpose({
 });
 
 // Generate summary for the current article
-async function generateSummary(article: Article, force: boolean = false) {
+async function generateSummary(article: Article, force: boolean = false, profileId?: number) {
   if (!summaryEnabled.value || !article) {
     return;
   }
@@ -631,7 +632,7 @@ async function generateSummary(article: Article, force: boolean = false) {
     summaryResult.value = null;
   }
 
-  const result = await generateSummaryComposable(article, displayContent.value, force);
+  const result = await generateSummaryComposable(article, displayContent.value, force, profileId);
   if (props.article.id !== article.id) return;
 
   // Update the article summary in store for caching
@@ -1536,6 +1537,7 @@ onBeforeUnmount(() => {
               :is-loading-content="props.isLoadingContent"
               :basis-note="summaryBasisNote"
               @generate-summary="generateSummary(props.article, true)"
+              @regenerate-with="generateSummary(props.article, true, $event)"
             />
 
             <ArticleBody

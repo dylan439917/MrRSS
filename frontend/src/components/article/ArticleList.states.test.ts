@@ -8,6 +8,7 @@ import type { Article, Feed } from '@/types/models';
 import ArticleList from './ArticleList.vue';
 import StatusPanel from '@/components/common/StatusPanel.vue';
 import ListSkeleton from '@/components/common/ListSkeleton.vue';
+import ReadingReportModal from './ReadingReportModal.vue';
 
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-i18n')>()),
@@ -43,7 +44,10 @@ function mount(prepare: (store: ReturnType<typeof useAppStore>) => void) {
   store.hasMore = false;
   prepare(store);
   const wrapper = shallowMount(ArticleList, {
-    global: { plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en } })] },
+    global: {
+      plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en } })],
+      stubs: { teleport: true },
+    },
   });
   return { store, wrapper };
 }
@@ -125,6 +129,40 @@ describe('article list states', () => {
     expect(store.articlesError).toBeNull();
     expect(store.articles.map((article: Article) => article.id)).toEqual([1]);
     expect(panel(wrapper, 'article-list-error')).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+describe('reading report entry', () => {
+  it('opens on the listed articles when asked, and explains an empty list', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('[]'))
+    );
+    const toast = vi.spyOn(window, 'showToast');
+    const { store, wrapper } = mount((store) => {
+      store.feeds = [feed()];
+      store.articles = [];
+    });
+    await flushPromises();
+    window.dispatchEvent(new CustomEvent('open-reading-report'));
+    await flushPromises();
+    expect(toast).toHaveBeenCalledWith(en.article.report.nothingToSummarize, 'info');
+    expect(wrapper.findComponent(ReadingReportModal).exists()).toBe(false);
+
+    store.articles = [1, 2].map(
+      (id) => ({ id, feed_id: 7, published_at: `2026-12-0${id}` }) as Article
+    );
+    await flushPromises();
+    window.dispatchEvent(new CustomEvent('open-reading-report'));
+    await flushPromises();
+    const report = wrapper.findComponent(ReadingReportModal);
+    expect(
+      report
+        .props('articles')
+        .map((article: Article) => article.id)
+        .sort()
+    ).toEqual([1, 2]);
     wrapper.unmount();
   });
 });

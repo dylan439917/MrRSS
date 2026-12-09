@@ -52,6 +52,35 @@ const en: TranslationMessages = {
       emptyTimeline: 'No posts here yet',
     },
     report: {
+      paletteCommand: 'Reading report on this list (AI)',
+      summarizeTimeline: 'Summarize this timeline',
+      nothingToSummarize: 'There are no articles in this list to summarize.',
+      presets: {
+        label: 'Quick pick',
+        today: 'Today',
+        unread: 'Unread',
+        favorites: 'Favorites',
+        latest: 'Latest 10',
+      },
+      focusPresets: {
+        label: 'Focus suggestions',
+        keyPoints: {
+          label: 'Key points',
+          text: 'The most important conclusions and the evidence for each.',
+        },
+        actions: {
+          label: 'What to act on',
+          text: 'Concrete actions, decisions or follow-ups these articles suggest.',
+        },
+        debates: {
+          label: 'Disagreements',
+          text: 'Where the sources disagree or contradict each other, and why.',
+        },
+        technical: {
+          label: 'Technical details',
+          text: 'Technical details, numbers and methods worth remembering.',
+        },
+      },
       title: 'AI reading report',
       description:
         'Choose articles from this list and preview the passages before generating a briefing with verified quotations.',
@@ -300,6 +329,15 @@ const en: TranslationMessages = {
       activeTasks: 'Active Tasks',
     },
     summary: {
+      regenerateWith: 'Summarize with another AI profile',
+      source: {
+        ai: 'by AI',
+        aiModel: 'by AI · {model}',
+        local: 'extracted locally',
+        rss: "the feed's own summary",
+        saved: 'saved earlier',
+        fallback: 'extracted locally, AI unavailable',
+      },
       aiLimitReached: 'AI usage limit reached. Using free alternatives.',
       aiSummaryFallback: 'AI summarization failed. Using built-in algorithm.',
       articleSummary: 'Article Summary',

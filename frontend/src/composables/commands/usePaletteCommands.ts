@@ -21,6 +21,7 @@ import {
   PhPlus,
   PhRssSimple,
   PhSidebar,
+  PhSparkle,
   PhStar,
   PhSun,
   PhX,
@@ -90,6 +91,12 @@ export function usePaletteCommands() {
     }
   }
 
+  /** Shows the article list where the Pictures gallery replaces it. */
+  function leaveGallery() {
+    if (store.currentFilter === 'imageGallery') void store.setFilter('all');
+    if (store.isPicturesGallery) store.setView('all');
+  }
+
   const baseCommands = computed<PaletteCommand[]>(() => {
     const commands: PaletteCommand[] = [];
 
@@ -124,6 +131,18 @@ export function usePaletteCommands() {
       action('focusSearch', 'actions', PhMagnifyingGlass, ['find', '搜索']),
       action('toggleFilter', 'actions', PhFunnel, ['filter', '筛选']),
       action('toggleFeedList', 'actions', PhSidebar, ['sidebar', '侧栏']),
+      {
+        id: 'ai:reading-report',
+        title: t('article.report.paletteCommand'),
+        group: 'actions',
+        icon: PhSparkle,
+        keywords: ['ai', 'report', 'summary', 'brief', 'digest', '报告', '总结', '简报', '摘要'],
+        run: () => {
+          // The report reads the article list, which the Pictures gallery replaces.
+          leaveGallery();
+          setTimeout(() => window.dispatchEvent(new CustomEvent('open-reading-report')), 0);
+        },
+      },
       action('openSettings', 'actions', PhGear, ['preferences', '设置']),
       {
         id: 'settings:shortcuts',
@@ -232,10 +251,7 @@ export function usePaletteCommands() {
       icon: PhMagnifyingGlass,
       run: () => {
         // Search lives in the article list, which the Pictures gallery replaces.
-        if (store.currentFilter === 'imageGallery' || store.isPicturesGallery) {
-          if (store.currentFilter === 'imageGallery') void store.setFilter('all');
-          if (store.isPicturesGallery) store.setView('all');
-        }
+        leaveGallery();
         // Let the list mount before handing it the query.
         setTimeout(
           () => window.dispatchEvent(new CustomEvent('search-articles', { detail: { query } })),

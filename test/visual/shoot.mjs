@@ -326,6 +326,30 @@ try {
     await page.setViewportSize({ width: 820, height: 900 });
     await page.waitForTimeout(800);
     await shot('narrow-820');
+    // AI experience. Runs last: it turns summaries on, which changes article pages.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await fetch(base + '/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary_enabled: 'true', summary_provider: 'local' }),
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(1200);
+    await page.getByText('Fixture Blog', { exact: true }).first().click();
+    await page.waitForTimeout(1200);
+    await page.locator('[data-article-id]').nth(2).click();
+    await page.waitForTimeout(2500);
+    await shot('summary-source');
+    await page.keyboard.press('Control+k');
+    await page.waitForTimeout(400);
+    if (await page.locator('[role="combobox"]').count()) {
+      await page.keyboard.type('report');
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(1500);
+      await shot('reading-report');
+      await page.keyboard.press('Escape');
+    }
     if (errors.length) console.warn(`[${scheme}] page errors:`, errors);
     await page.close();
   }

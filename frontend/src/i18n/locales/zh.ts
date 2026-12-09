@@ -52,6 +52,23 @@ const zh: TranslationMessages = {
       emptyTimeline: '这里还没有动态',
     },
     report: {
+      paletteCommand: '为当前列表生成阅读报告（AI）',
+      summarizeTimeline: '总结这条时间线',
+      nothingToSummarize: '当前列表没有可总结的文章。',
+      presets: {
+        label: '快速选择',
+        today: '今天',
+        unread: '未读',
+        favorites: '收藏',
+        latest: '最新 10 篇',
+      },
+      focusPresets: {
+        label: '关注点建议',
+        keyPoints: { label: '核心结论', text: '最重要的结论，以及每条结论的依据。' },
+        actions: { label: '可执行事项', text: '这些文章提示的具体行动、决定或后续跟进。' },
+        debates: { label: '分歧观点', text: '各来源之间的分歧或矛盾之处，以及原因。' },
+        technical: { label: '技术细节', text: '值得记住的技术细节、数据和方法。' },
+      },
       title: 'AI 阅读报告',
       description:
         '从当前列表挑选文章，预览取材范围，再生成带有核对过的原文引文的阅读简报。',
@@ -291,6 +308,15 @@ const zh: TranslationMessages = {
       activeTasks: '进行中任务',
     },
     summary: {
+      regenerateWith: '用其他 AI 配置生成',
+      source: {
+        ai: 'AI 生成',
+        aiModel: 'AI 生成 · {model}',
+        local: '本地算法提取',
+        rss: '订阅源自带摘要',
+        saved: '之前保存的摘要',
+        fallback: 'AI 不可用，已用本地算法提取',
+      },
       aiLimitReached: 'AI 使用量已达上限，正在使用免费替代方案。',
       aiSummaryFallback: 'AI 摘要生成失败，正在使用内置算法。',
       articleSummary: '文章摘要',
