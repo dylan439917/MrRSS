@@ -47,6 +47,16 @@ func HandleLocalArticleSearch(h *core.Handler, w http.ResponseWriter, r *http.Re
 	response.JSON(w, results)
 }
 
+// @Summary      Related local articles
+// @Description  Articles from the local database that are most similar to the given article, ranked on the device.
+// @Tags         articles
+// @Produce      json
+// @Param        id   query     int64  true  "Article ID"
+// @Success      200  {array}   database.LocalSearchResult
+// @Failure      400  {object}  response.APIResponse  "Invalid article ID"
+// @Failure      404  {object}  response.APIResponse  "Article not found"
+// @Failure      504  {object}  response.APIResponse  "Search timed out"
+// @Router       /articles/related [get]
 func HandleRelatedArticles(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		response.Error(w, nil, http.StatusMethodNotAllowed)

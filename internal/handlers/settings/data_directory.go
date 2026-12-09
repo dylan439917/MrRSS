@@ -8,6 +8,18 @@ import (
 	"net/http"
 )
 
+// @Summary      Data directory
+// @Description  Desktop only. GET returns the data directory and any pending move; POST schedules a move to a new directory, applied on the next start; DELETE cancels a pending move. Returns 501 in server mode.
+// @Tags         settings
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  false  "POST only: new directory (path)"
+// @Success      200  {object}  map[string]interface{}  "Storage status (data_directory, pending_directory, last_error, managed)"
+// @Failure      400  {object}  response.APIResponse  "Invalid directory"
+// @Failure      501  {string}  string  "Not available in server mode"
+// @Router       /settings/data-directory [get]
+// @Router       /settings/data-directory [post]
+// @Router       /settings/data-directory [delete]
 func HandleDataDirectory(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if fileutil.IsServerMode() {
 		http.Error(w, "desktop only", http.StatusNotImplemented)

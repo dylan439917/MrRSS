@@ -34,6 +34,16 @@ func (input feedPreviewInput) source() (*models.Feed, error) {
 	return &models.Feed{URL: normalized, ProxyEnabled: input.ProxyEnabled, ProxyURL: input.ProxyURL}, nil
 }
 
+// @Summary      Preview a feed before subscribing
+// @Description  Fetch an HTTP, HTTPS or RSSHub feed and return its title, description and newest articles without saving anything.
+// @Tags         feeds
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  true  "Preview request (url, title, proxy_enabled, proxy_url)"
+// @Success      200  {object}  feed.Preview
+// @Failure      400  {object}  response.APIResponse  "Invalid request or unsupported URL"
+// @Failure      502  {object}  response.APIResponse  "The feed could not be loaded"
+// @Router       /feeds/preview [post]
 func HandlePreviewFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		response.Error(w, nil, http.StatusMethodNotAllowed)
@@ -60,6 +70,16 @@ func HandlePreviewFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) 
 	response.JSON(w, preview)
 }
 
+// @Summary      Suggest a category for a feed
+// @Description  Suggest one of the existing categories for a feed from its title and, when a URL is given, its fetched metadata. Runs on the device.
+// @Tags         feeds
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  true  "Suggestion request (url, title, proxy_enabled, proxy_url)"
+// @Success      200  {object}  map[string]string  "Suggested category (category; empty when none fits)"
+// @Failure      400  {object}  response.APIResponse  "Invalid request or unsupported URL"
+// @Failure      502  {object}  response.APIResponse  "The feed could not be loaded"
+// @Router       /feeds/suggest-category [post]
 func HandleSuggestFeedCategory(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		response.Error(w, nil, http.StatusMethodNotAllowed)

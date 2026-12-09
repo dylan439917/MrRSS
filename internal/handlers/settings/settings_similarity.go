@@ -61,6 +61,16 @@ func validSettingText(text string) bool {
 
 // HandleSettingSimilarity compares the query with the candidates selected by the
 // settings UI. It runs against the embedded model without saving either input.
+// @Summary      Match a settings search query
+// @Description  Pick which of up to eight candidate settings best matches the query, using the on-device text model. Nothing is stored.
+// @Tags         settings
+// @Accept       json
+// @Produce      json
+// @Param        request  body      object  true  "Query and candidates (query, candidates: [{id, phrases, context}])"
+// @Success      200  {object}  map[string]string  "Best match (match: candidate ID, or null when none is close enough)"
+// @Failure      400  {string}  string  "Invalid request"
+// @Failure      503  {string}  string  "The on-device model is unavailable"
+// @Router       /settings/search/similarity [post]
 func HandleSettingSimilarity(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {

@@ -12,6 +12,12 @@ import (
 	"MrRSS/internal/utils/httputil"
 )
 
+// @Summary      Partner messages
+// @Description  Partner messages shown in the app, and the time until which they are snoozed.
+// @Tags         advertisement
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}  "Messages and snooze time (ads, snoozed_until as a Unix timestamp)"
+// @Router       /ads [get]
 func HandleAds(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
@@ -34,6 +40,13 @@ func HandleAds(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, map[string]interface{}{"ads": ads, "snoozed_until": until})
 }
 
+// @Summary      Snooze partner messages
+// @Description  Hide partner messages for seven days.
+// @Tags         advertisement
+// @Produce      json
+// @Success      200  {object}  map[string]int64  "Snoozed until (snoozed_until as a Unix timestamp)"
+// @Failure      500  {object}  response.APIResponse
+// @Router       /ads/snooze [post]
 func HandleSnooze(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)

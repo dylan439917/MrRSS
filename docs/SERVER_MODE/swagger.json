@@ -17,6 +17,57 @@
     "host": "localhost:1234",
     "basePath": "/api",
     "paths": {
+        "/ads": {
+            "get": {
+                "description": "Partner messages shown in the app, and the time until which they are snoozed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "advertisement"
+                ],
+                "summary": "Partner messages",
+                "responses": {
+                    "200": {
+                        "description": "Messages and snooze time (ads, snoozed_until as a Unix timestamp)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/ads/snooze": {
+            "post": {
+                "description": "Hide partner messages for seven days.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "advertisement"
+                ],
+                "summary": "Snooze partner messages",
+                "responses": {
+                    "200": {
+                        "description": "Snoozed until (snoozed_until as a Unix timestamp)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/ai-chat": {
             "post": {
                 "description": "Send messages to AI for discussing article content (requires ai_chat_enabled setting). For cancellable requests, create a session first and send its session_id with a unique request_id.",
@@ -189,6 +240,281 @@
                 }
             }
         },
+        "/ai/chat/message/delete": {
+            "delete": {
+                "description": "Delete a specific chat message",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "Delete chat message",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Message ID",
+                        "name": "message_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deletion status (status: 'deleted')",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing or invalid message_id)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/chat/messages": {
+            "get": {
+                "description": "Get all messages in a specific chat session",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "List chat messages",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Session ID",
+                        "name": "session_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of chat messages (with HTML for assistant messages)",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing or invalid session_id)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/chat/session": {
+            "get": {
+                "description": "Get details of a specific chat session",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "Get chat session",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Session ID",
+                        "name": "session_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Chat session details",
+                        "schema": {
+                            "$ref": "#/definitions/database.ChatSession"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing or invalid session_id)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Session not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Update the title of a chat session",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "Update chat session",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Session ID",
+                        "name": "session_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "description": "Update request (title)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/chat.UpdateSessionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Updated chat session",
+                        "schema": {
+                            "$ref": "#/definitions/database.ChatSession"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing session_id or title)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a specific chat session and all its messages",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "Delete chat session",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Session ID",
+                        "name": "session_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Session deleted successfully",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing or invalid session_id)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ai/chat/session/create": {
             "post": {
                 "description": "Create a new chat session for an article",
@@ -227,6 +553,93 @@
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/chat/sessions": {
+            "get": {
+                "description": "Get all chat sessions for a specific article",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "List chat sessions",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Article ID",
+                        "name": "article_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of chat sessions",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/database.ChatSession"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing or invalid article_id)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/chat/sessions/delete-all": {
+            "delete": {
+                "description": "Delete all chat sessions and their messages",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chat"
+                ],
+                "summary": "Delete all chat sessions",
+                "responses": {
+                    "200": {
+                        "description": "Deletion result (status, count)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "500": {
@@ -822,351 +1235,6 @@
                 }
             }
         },
-        "/api/rsshub/add": {
-            "post": {
-                "description": "Adds a new RSSHub feed subscription with the specified route, category, and title",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "feeds"
-                ],
-                "summary": "Add RSSHub feed",
-                "parameters": [
-                    {
-                        "description": "RSSHub feed details",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "category": {
-                                    "type": "string"
-                                },
-                                "route": {
-                                    "type": "string"
-                                },
-                                "title": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Feed added successfully",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "feed_id": {
-                                    "type": "integer",
-                                    "format": "int64"
-                                },
-                                "success": {
-                                    "type": "boolean"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Server error",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/rsshub/test-connection": {
-            "post": {
-                "description": "Tests the connection to RSSHub endpoint with the provided API key by validating a common route",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "rsshub"
-                ],
-                "summary": "Test RSSHub connection",
-                "parameters": [
-                    {
-                        "description": "RSSHub connection details",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "api_key": {
-                                    "type": "string"
-                                },
-                                "endpoint": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Connection failed",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                },
-                                "success": {
-                                    "type": "boolean"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/rsshub/transform-url": {
-            "post": {
-                "description": "Transforms a rsshub:// protocol URL to full RSSHub URL with endpoint and API key",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "rsshub"
-                ],
-                "summary": "Transform RSSHub URL",
-                "parameters": [
-                    {
-                        "description": "RSSHub URL to transform (rsshub:// protocol)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "url": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Transformed URL",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "url": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request or URL",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/rsshub/validate-route": {
-            "post": {
-                "description": "Validates if a specific RSSHub route exists and is accessible using the configured endpoint and API key",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "rsshub"
-                ],
-                "summary": "Validate RSSHub route",
-                "parameters": [
-                    {
-                        "description": "Route to validate",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "route": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Route is invalid",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                },
-                                "valid": {
-                                    "type": "boolean"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/statistics": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "summary": "Get statistics",
-                "parameters": [
-                    {
-                        "enum": [
-                            "week",
-                            "month",
-                            "year",
-                            "all",
-                            "custom"
-                        ],
-                        "type": "string",
-                        "default": "week",
-                        "description": "Time period",
-                        "name": "period",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "default": 0,
-                        "description": "Period offset for navigation (e.g., -1 for previous, 1 for next)",
-                        "name": "offset",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Start date (YYYY-MM-DD format, required for period=custom)",
-                        "name": "start_date",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "End date (YYYY-MM-DD format, required for period=custom)",
-                        "name": "end_date",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/statistics.StatSummary"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Deletes all statistics data from the database",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "summary": "Reset all statistics",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
-        "/api/statistics/all-time": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "summary": "Get all-time statistics",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "integer"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/statistics/available-months": {
-            "get": {
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "statistics"
-                ],
-                "summary": "Get available months",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/articles": {
             "get": {
                 "description": "Retrieve articles with optional filtering by feed, category, status, and pagination",
@@ -1406,6 +1474,76 @@
                 }
             }
         },
+        "/articles/clear-summaries": {
+            "delete": {
+                "description": "Clear all cached article summaries from the database",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "summary"
+                ],
+                "summary": "Clear all summaries",
+                "responses": {
+                    "200": {
+                        "description": "Success status",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/articles/clear-translations": {
+            "post": {
+                "description": "Clear all translated article titles from the database",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "translation"
+                ],
+                "summary": "Clear all translations",
+                "responses": {
+                    "200": {
+                        "description": "Success status",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/articles/content": {
             "get": {
                 "description": "Fetch the full HTML content of an article (uses cache if available)",
@@ -1621,6 +1759,61 @@
                 }
             }
         },
+        "/articles/export/siyuan": {
+            "post": {
+                "description": "Convert the article's loaded content to Markdown and create a document in the configured SiYuan notebook.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "articles"
+                ],
+                "summary": "Export an article to SiYuan",
+                "parameters": [
+                    {
+                        "description": "Export request (article_id)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Created document (document_id)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid article ID, or SiYuan is not configured",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Article not found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Article content has not been loaded",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/articles/export/zotero": {
             "post": {
                 "description": "Export an article to Zotero as a webpage item (requires zotero_enabled, zotero_api_key, and zotero_user_id settings)",
@@ -1723,6 +1916,48 @@
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/articles/favorite": {
+            "post": {
+                "description": "Toggle the favorite/starred status of an article and immediately sync to FreshRSS if configured",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "articles"
+                ],
+                "summary": "Toggle article favorite status with immediate FreshRSS sync",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Article ID",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Favorite toggled and sync triggered successfully",
+                        "schema": {
+                            "type": "string"
                         }
                     },
                     "500": {
@@ -1885,7 +2120,7 @@
                 }
             }
         },
-        "/articles/image-gallery": {
+        "/articles/images": {
             "get": {
                 "description": "Retrieve articles from image-mode feeds (visual/rss-gallery feeds) with pagination",
                 "consumes": [
@@ -2033,61 +2268,6 @@
                 }
             }
         },
-        "/articles/mark-read-sync": {
-            "post": {
-                "description": "Mark a specific article as read or unread and immediately sync to FreshRSS if configured",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "articles"
-                ],
-                "summary": "Mark article as read/unread with immediate FreshRSS sync",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Article ID",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "enum": [
-                            "true",
-                            "1",
-                            "false",
-                            "0"
-                        ],
-                        "type": "string",
-                        "description": "Read status: 'true', '1', 'false', or '0'",
-                        "name": "read",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Article marked and sync triggered successfully",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/articles/mark-relative": {
             "post": {
                 "description": "Marks articles as read based on their published time relative to a reference article (above = newer, below = older)",
@@ -2173,6 +2353,61 @@
                 }
             }
         },
+        "/articles/read": {
+            "post": {
+                "description": "Mark a specific article as read or unread and immediately sync to FreshRSS if configured",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "articles"
+                ],
+                "summary": "Mark article as read/unread with immediate FreshRSS sync",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Article ID",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "true",
+                            "1",
+                            "false",
+                            "0"
+                        ],
+                        "type": "string",
+                        "description": "Read status: 'true', '1', 'false', or '0'",
+                        "name": "read",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Article marked and sync triggered successfully",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/articles/read-batch": {
             "post": {
                 "description": "Update the read state of up to 5000 selected articles and sync supported reader services",
@@ -2235,24 +2470,52 @@
                 }
             }
         },
-        "/articles/refresh": {
-            "post": {
-                "description": "Trigger a background refresh of all feeds",
-                "consumes": [
-                    "application/json"
-                ],
+        "/articles/related": {
+            "get": {
+                "description": "Articles from the local database that are most similar to the given article, ranked on the device.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "articles"
                 ],
-                "summary": "Refresh all feeds",
+                "summary": "Related local articles",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Article ID",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "Refresh started successfully",
+                        "description": "OK",
                         "schema": {
-                            "type": "string"
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/database.LocalSearchResult"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid article ID",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Article not found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "Search timed out",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
                         }
                     }
                 }
@@ -2421,9 +2684,9 @@
                 }
             }
         },
-        "/articles/toggle-favorite-sync": {
+        "/articles/summarize": {
             "post": {
-                "description": "Toggle the favorite/starred status of an article and immediately sync to FreshRSS if configured",
+                "description": "Generate a summary for an article's content (uses local algorithm or AI based on settings)",
                 "consumes": [
                     "application/json"
                 ],
@@ -2431,24 +2694,35 @@
                     "application/json"
                 ],
                 "tags": [
-                    "articles"
+                    "summary"
                 ],
-                "summary": "Toggle article favorite status with immediate FreshRSS sync",
+                "summary": "Summarize article",
                 "parameters": [
                     {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Article ID",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
+                        "description": "Summarize request (article_id, length, content, optional profile_id to use that AI profile)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Favorite toggled and sync triggered successfully",
+                        "description": "Summary result (summary, html, sentence_count, is_too_short, cached, limit_reached, thinking, source: ai|local|rss|saved, model)",
                         "schema": {
-                            "type": "string"
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (invalid length parameter)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "500": {
@@ -2552,6 +2826,114 @@
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/articles/translate": {
+            "post": {
+                "description": "Translate an article's title to the target language (uses AI or Google based on settings)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "translation"
+                ],
+                "summary": "Translate article title",
+                "parameters": [
+                    {
+                        "description": "Translation request (article_id, title, target_language)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Translation result (translated_title, limit_reached)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing required fields)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/articles/translate-text": {
+            "post": {
+                "description": "Translate any text to the target language (uses AI or Google based on settings)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "translation"
+                ],
+                "summary": "Translate text",
+                "parameters": [
+                    {
+                        "description": "Translation request (text, target_language)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Translation result (translated_text, html)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing required fields)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2709,63 +3091,9 @@
                 }
             }
         },
-        "/chat/message": {
-            "delete": {
-                "description": "Delete a specific chat message",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "Delete chat message",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Message ID",
-                        "name": "message_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Deletion status (status: 'deleted')",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing or invalid message_id)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/chat/messages": {
+        "/check-updates": {
             "get": {
-                "description": "Get all messages in a specific chat session",
+                "description": "Check GitHub for the latest stable release version (pre-releases are filtered out)",
                 "consumes": [
                     "application/json"
                 ],
@@ -2773,299 +3101,22 @@
                     "application/json"
                 ],
                 "tags": [
-                    "chat"
+                    "update"
                 ],
-                "summary": "List chat messages",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Session ID",
-                        "name": "session_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Check for updates",
                 "responses": {
                     "200": {
-                        "description": "List of chat messages (with HTML for assistant messages)",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "type": "object"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing or invalid session_id)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/chat/session": {
-            "get": {
-                "description": "Get details of a specific chat session",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "Get chat session",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Session ID",
-                        "name": "session_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Chat session details",
-                        "schema": {
-                            "$ref": "#/definitions/database.ChatSession"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing or invalid session_id)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Session not found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Update the title of a chat session",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "Update chat session",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Session ID",
-                        "name": "session_id",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "description": "Update request (title)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/chat.UpdateSessionRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Updated chat session",
-                        "schema": {
-                            "$ref": "#/definitions/database.ChatSession"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing session_id or title)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a specific chat session and all its messages",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "Delete chat session",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Session ID",
-                        "name": "session_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Session deleted successfully",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing or invalid session_id)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/chat/sessions": {
-            "get": {
-                "description": "Get all chat sessions for a specific article",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "List chat sessions",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "format": "int64",
-                        "description": "Article ID",
-                        "name": "article_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "List of chat sessions",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/database.ChatSession"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing or invalid article_id)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/chat/sessions/all": {
-            "delete": {
-                "description": "Delete all chat sessions and their messages",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "chat"
-                ],
-                "summary": "Delete all chat sessions",
-                "responses": {
-                    "200": {
-                        "description": "Deletion result (status, count)",
+                        "description": "Update info (current_version, latest_version, update_available, download_url, release_notes)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
                     "500": {
-                        "description": "Internal server error",
+                        "description": "Error checking for updates",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -3110,7 +3161,9 @@
                         }
                     }
                 }
-            },
+            }
+        },
+        "/custom-css/delete": {
             "delete": {
                 "description": "Delete the custom CSS file and clear the setting",
                 "consumes": [
@@ -3135,32 +3188,6 @@
                     },
                     "500": {
                         "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/custom-css/dialog": {
-            "post": {
-                "description": "File dialog not available in server mode. Use /api/custom-css/upload endpoint instead",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "custom-css"
-                ],
-                "summary": "Upload CSS dialog (not available)",
-                "responses": {
-                    "501": {
-                        "description": "Not implemented error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3224,9 +3251,9 @@
                 }
             }
         },
-        "/discovery/all": {
+        "/custom-css/upload-dialog": {
             "post": {
-                "description": "Discover new blogs by analyzing friend links from all feeds that haven't been discovered yet",
+                "description": "File dialog not available in server mode. Use /api/custom-css/upload endpoint instead",
                 "consumes": [
                     "application/json"
                 ],
@@ -3234,296 +3261,12 @@
                     "application/json"
                 ],
                 "tags": [
-                    "discovery"
+                    "custom-css"
                 ],
-                "summary": "Discover feeds from all subscriptions",
+                "summary": "Upload CSS dialog (not available)",
                 "responses": {
-                    "200": {
-                        "description": "Discovery results (discovered_from, feeds_found, feeds)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/batch/clear": {
-            "post": {
-                "description": "Clear the current batch discovery state and results",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Clear batch discovery state",
-                "responses": {
-                    "200": {
-                        "description": "Clear status (status)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/batch/progress": {
-            "get": {
-                "description": "Get the current progress and status of the batch discovery operation",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Get batch discovery progress",
-                "responses": {
-                    "200": {
-                        "description": "Discovery state (is_running, is_complete, progress, feeds, error)",
-                        "schema": {
-                            "$ref": "#/definitions/core.DiscoveryState"
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/batch/start": {
-            "post": {
-                "description": "Start an asynchronous blog discovery process for all undiscovered feeds",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Start batch discovery",
-                "responses": {
-                    "202": {
-                        "description": "Discovery started (status, total)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "409": {
-                        "description": "Batch discovery already in progress",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/blogs": {
-            "post": {
-                "description": "Discover new blogs by analyzing friend links from a specific feed's RSS content",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Discover blogs from feed",
-                "parameters": [
-                    {
-                        "description": "Discovery request (feed_id)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "List of discovered blogs",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/discovery.DiscoveredBlog"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Feed not found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/single/clear": {
-            "post": {
-                "description": "Clear the current single feed discovery state and results",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Clear single discovery state",
-                "responses": {
-                    "200": {
-                        "description": "Clear status (status)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/single/progress": {
-            "get": {
-                "description": "Get the current progress and status of the single feed discovery operation",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Get single discovery progress",
-                "responses": {
-                    "200": {
-                        "description": "Discovery state (is_running, is_complete, progress, feeds, error)",
-                        "schema": {
-                            "$ref": "#/definitions/core.DiscoveryState"
-                        }
-                    }
-                }
-            }
-        },
-        "/discovery/single/start": {
-            "post": {
-                "description": "Start an asynchronous blog discovery process for a specific feed",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "discovery"
-                ],
-                "summary": "Start single feed discovery",
-                "parameters": [
-                    {
-                        "description": "Discovery request (feed_id)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Discovery started (status)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Feed not found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Discovery already in progress",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
+                    "501": {
+                        "description": "Not implemented error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3641,70 +3384,6 @@
                     },
                     "404": {
                         "description": "Download request not found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/email/imap/test": {
-            "post": {
-                "description": "Test IMAP server connection with provided credentials",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "email"
-                ],
-                "summary": "Test IMAP connection",
-                "parameters": [
-                    {
-                        "description": "IMAP connection test (email_imap_server, email_imap_port, email_username, email_password, email_folder)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Connection successful (message)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing required fields)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Authentication failed",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -4017,6 +3696,316 @@
                 }
             }
         },
+        "/feeds/discover": {
+            "post": {
+                "description": "Discover new blogs by analyzing friend links from a specific feed's RSS content",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Discover blogs from feed",
+                "parameters": [
+                    {
+                        "description": "Discovery request (feed_id)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of discovered blogs",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/discovery.DiscoveredBlog"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Feed not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover-all": {
+            "post": {
+                "description": "Discover new blogs by analyzing friend links from all feeds that haven't been discovered yet",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Discover feeds from all subscriptions",
+                "responses": {
+                    "200": {
+                        "description": "Discovery results (discovered_from, feeds_found, feeds)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover-all/clear": {
+            "post": {
+                "description": "Clear the current batch discovery state and results",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Clear batch discovery state",
+                "responses": {
+                    "200": {
+                        "description": "Clear status (status)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover-all/progress": {
+            "get": {
+                "description": "Get the current progress and status of the batch discovery operation",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Get batch discovery progress",
+                "responses": {
+                    "200": {
+                        "description": "Discovery state (is_running, is_complete, progress, feeds, error)",
+                        "schema": {
+                            "$ref": "#/definitions/core.DiscoveryState"
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover-all/start": {
+            "post": {
+                "description": "Start an asynchronous blog discovery process for all undiscovered feeds",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Start batch discovery",
+                "responses": {
+                    "202": {
+                        "description": "Discovery started (status, total)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "Batch discovery already in progress",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover/clear": {
+            "post": {
+                "description": "Clear the current single feed discovery state and results",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Clear single discovery state",
+                "responses": {
+                    "200": {
+                        "description": "Clear status (status)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover/progress": {
+            "get": {
+                "description": "Get the current progress and status of the single feed discovery operation",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Get single discovery progress",
+                "responses": {
+                    "200": {
+                        "description": "Discovery state (is_running, is_complete, progress, feeds, error)",
+                        "schema": {
+                            "$ref": "#/definitions/core.DiscoveryState"
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/discover/start": {
+            "post": {
+                "description": "Start an asynchronous blog discovery process for a specific feed",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "discovery"
+                ],
+                "summary": "Start single feed discovery",
+                "parameters": [
+                    {
+                        "description": "Discovery request (feed_id)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Discovery started (status)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Feed not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Discovery already in progress",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/feeds/media-stats": {
             "get": {
                 "description": "For each feed with articles, count how many of its most recent articles (up to 30) carry an audio or video attachment. Clients use this to suggest how a feed is best displayed.",
@@ -4053,6 +4042,52 @@
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/preview": {
+            "post": {
+                "description": "Fetch an HTTP, HTTPS or RSSHub feed and return its title, description and newest articles without saving anything.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "feeds"
+                ],
+                "summary": "Preview a feed before subscribing",
+                "parameters": [
+                    {
+                        "description": "Preview request (url, title, proxy_enabled, proxy_url)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/feed.Preview"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or unsupported URL",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "The feed could not be loaded",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
                         }
                     }
                 }
@@ -4170,6 +4205,119 @@
                 }
             }
         },
+        "/feeds/suggest-category": {
+            "post": {
+                "description": "Suggest one of the existing categories for a feed from its title and, when a URL is given, its fetched metadata. Runs on the device.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "feeds"
+                ],
+                "summary": "Suggest a category for a feed",
+                "parameters": [
+                    {
+                        "description": "Suggestion request (url, title, proxy_enabled, proxy_url)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Suggested category (category; empty when none fits)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or unsupported URL",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "The feed could not be loaded",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/test-imap": {
+            "post": {
+                "description": "Test IMAP server connection with provided credentials",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "email"
+                ],
+                "summary": "Test IMAP connection",
+                "parameters": [
+                    {
+                        "description": "IMAP connection test (email_imap_server, email_imap_port, email_username, email_password, email_folder)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Connection successful (message)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing required fields)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/feeds/update": {
             "post": {
                 "description": "Update properties of an existing feed subscription",
@@ -4226,6 +4374,52 @@
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/feeds/xpath-preview": {
+            "post": {
+                "description": "Fetch a web page and return its element tree, used to pick XPath expressions for an XPath feed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "feeds"
+                ],
+                "summary": "Preview a web page for XPath selection",
+                "parameters": [
+                    {
+                        "description": "Preview request (url, proxy_enabled, proxy_url)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/feed.XPathPreviewNode"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "The page could not be loaded",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
                         }
                     }
                 }
@@ -4417,7 +4611,7 @@
                 }
             }
         },
-        "/media/cache/cleanup": {
+        "/media/cleanup": {
             "post": {
                 "description": "Clean up the media cache by age and size",
                 "consumes": [
@@ -4459,7 +4653,7 @@
                 }
             }
         },
-        "/media/cache/info": {
+        "/media/info": {
             "get": {
                 "description": "Get media cache statistics (size in MB)",
                 "consumes": [
@@ -4544,56 +4738,6 @@
                     },
                     "403": {
                         "description": "Media proxy is disabled",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/media/proxy-webpage": {
-            "get": {
-                "description": "Proxy webpage HTML content and rewrite resource URLs to bypass CORS restrictions",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "text/html"
-                ],
-                "tags": [
-                    "media"
-                ],
-                "summary": "Proxy webpage content",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Webpage URL to proxy",
-                        "name": "url",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Webpage HTML content",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing or invalid URL)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -4818,7 +4962,7 @@
                 }
             }
         },
-        "/opml/export/dialog": {
+        "/opml/export-dialog": {
             "post": {
                 "description": "File dialog operations are not available in server mode. Use /api/opml/export with direct download instead",
                 "consumes": [
@@ -4895,7 +5039,7 @@
                 }
             }
         },
-        "/opml/import/dialog": {
+        "/opml/import-dialog": {
             "post": {
                 "description": "File dialog operations are not available in server mode. Use /api/opml/import with file upload instead",
                 "consumes": [
@@ -4963,6 +5107,257 @@
                         "description": "Task details",
                         "schema": {
                             "$ref": "#/definitions/article.TaskDetailsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/refresh": {
+            "post": {
+                "description": "Trigger a background refresh of all feeds",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "articles"
+                ],
+                "summary": "Refresh all feeds",
+                "responses": {
+                    "200": {
+                        "description": "Refresh started successfully",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/rsshub/add": {
+            "post": {
+                "description": "Adds a new RSSHub feed subscription with the specified route, category, and title",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "feeds"
+                ],
+                "summary": "Add RSSHub feed",
+                "parameters": [
+                    {
+                        "description": "RSSHub feed details",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "category": {
+                                    "type": "string"
+                                },
+                                "route": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Feed added successfully",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "feed_id": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/rsshub/test-connection": {
+            "post": {
+                "description": "Tests the connection to RSSHub endpoint with the provided API key by validating a common route",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rsshub"
+                ],
+                "summary": "Test RSSHub connection",
+                "parameters": [
+                    {
+                        "description": "RSSHub connection details",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "api_key": {
+                                    "type": "string"
+                                },
+                                "endpoint": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Connection failed",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/rsshub/transform-url": {
+            "post": {
+                "description": "Transforms a rsshub:// protocol URL to full RSSHub URL with endpoint and API key",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rsshub"
+                ],
+                "summary": "Transform RSSHub URL",
+                "parameters": [
+                    {
+                        "description": "RSSHub URL to transform (rsshub:// protocol)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "url": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Transformed URL",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "url": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or URL",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/rsshub/validate-route": {
+            "post": {
+                "description": "Validates if a specific RSSHub route exists and is accessible using the configured endpoint and API key",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rsshub"
+                ],
+                "summary": "Validate RSSHub route",
+                "parameters": [
+                    {
+                        "description": "Route to validate",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "route": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Route is invalid",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "valid": {
+                                    "type": "boolean"
+                                }
+                            }
                         }
                     }
                 }
@@ -5378,7 +5773,40 @@
                 }
             }
         },
-        "/scripts/dir/open": {
+        "/scripts/list": {
+            "get": {
+                "description": "Get a list of all available scripts in the scripts directory (Python, Shell, PowerShell, Node.js, Ruby)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "scripts"
+                ],
+                "summary": "List available scripts",
+                "responses": {
+                    "200": {
+                        "description": "List of scripts (scripts array with name, path, type)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/scripts/open": {
             "post": {
                 "description": "Open the scripts directory in the system's file explorer/finder",
                 "consumes": [
@@ -5422,9 +5850,9 @@
                 }
             }
         },
-        "/scripts/list": {
+        "/settings": {
             "get": {
-                "description": "Get a list of all available scripts in the scripts directory (Python, Shell, PowerShell, Node.js, Ruby)",
+                "description": "GET returns every setting as a string map, including decrypted credentials such as API keys and passwords, so restrict access to this endpoint. POST saves the given settings (keys that are left out or empty keep their values) and returns all settings.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5432,32 +5860,137 @@
                     "application/json"
                 ],
                 "tags": [
-                    "scripts"
+                    "settings"
                 ],
-                "summary": "List available scripts",
+                "summary": "Get or save settings",
+                "parameters": [
+                    {
+                        "description": "POST only: settings to save, as key/value strings",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "List of scripts (scripts array with name, path, type)",
+                        "description": "All settings",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid settings",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Settings could not be saved",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "GET returns every setting as a string map, including decrypted credentials such as API keys and passwords, so restrict access to this endpoint. POST saves the given settings (keys that are left out or empty keep their values) and returns all settings.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Get or save settings",
+                "parameters": [
+                    {
+                        "description": "POST only: settings to save, as key/value strings",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "All settings",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid settings",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Settings could not be saved",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/settings/data-directory": {
+            "get": {
+                "description": "Desktop only. GET returns the data directory and any pending move; POST schedules a move to a new directory, applied on the next start; DELETE cancels a pending move. Returns 501 in server mode.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Data directory",
+                "parameters": [
+                    {
+                        "description": "POST only: new directory (path)",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Storage status (data_directory, pending_directory, last_error, managed)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
-                    "500": {
-                        "description": "Internal server error",
+                    "400": {
+                        "description": "Invalid directory",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "Not available in server mode",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 }
-            }
-        },
-        "/summaries/clear": {
-            "delete": {
-                "description": "Clear all cached article summaries from the database",
+            },
+            "post": {
+                "description": "Desktop only. GET returns the data directory and any pending move; POST schedules a move to a new directory, applied on the next start; DELETE cancels a pending move. Returns 501 in server mode.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5465,34 +5998,124 @@
                     "application/json"
                 ],
                 "tags": [
-                    "summary"
+                    "settings"
                 ],
-                "summary": "Clear all summaries",
+                "summary": "Data directory",
+                "parameters": [
+                    {
+                        "description": "POST only: new directory (path)",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "Success status",
+                        "description": "Storage status (data_directory, pending_directory, last_error, managed)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid directory",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "Not available in server mode",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Desktop only. GET returns the data directory and any pending move; POST schedules a move to a new directory, applied on the next start; DELETE cancels a pending move. Returns 501 in server mode.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Data directory",
+                "parameters": [
+                    {
+                        "description": "POST only: new directory (path)",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Storage status (data_directory, pending_directory, last_error, managed)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid directory",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "Not available in server mode",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/settings/data-directory/select": {
+            "post": {
+                "description": "Desktop only: open a folder picker and return the chosen path. Returns 501 in server mode.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "settings"
+                ],
+                "summary": "Choose a data directory",
+                "responses": {
+                    "200": {
+                        "description": "Chosen path (path; empty when cancelled)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
-                                "type": "boolean"
+                                "type": "string"
                             }
                         }
                     },
-                    "500": {
-                        "description": "Internal server error",
+                    "409": {
+                        "description": "The directory is set by the launch configuration",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "type": "string"
+                        }
+                    },
+                    "501": {
+                        "description": "Not available in server mode",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 }
             }
         },
-        "/summarize": {
+        "/settings/search/similarity": {
             "post": {
-                "description": "Generate a summary for an article's content (uses local algorithm or AI based on settings)",
+                "description": "Pick which of up to eight candidate settings best matches the query, using the on-device text model. Nothing is stored.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5500,12 +6123,12 @@
                     "application/json"
                 ],
                 "tags": [
-                    "summary"
+                    "settings"
                 ],
-                "summary": "Summarize article",
+                "summary": "Match a settings search query",
                 "parameters": [
                     {
-                        "description": "Summarize request (article_id, length, content, optional profile_id to use that AI profile)",
+                        "description": "Query and candidates (query, candidates: [{id, phrases, context}])",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -5516,14 +6139,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Summary result (summary, html, sentence_count, is_too_short, cached, limit_reached, thinking, source: ai|local|rss|saved, model)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (invalid length parameter)",
+                        "description": "Best match (match: candidate ID, or null when none is close enough)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -5531,11 +6147,131 @@
                             }
                         }
                     },
-                    "500": {
-                        "description": "Internal server error",
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "The on-device model is unavailable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/statistics": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "summary": "Get statistics",
+                "parameters": [
+                    {
+                        "enum": [
+                            "week",
+                            "month",
+                            "year",
+                            "all",
+                            "custom"
+                        ],
+                        "type": "string",
+                        "default": "week",
+                        "description": "Time period",
+                        "name": "period",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Period offset for navigation (e.g., -1 for previous, 1 for next)",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Start date (YYYY-MM-DD format, required for period=custom)",
+                        "name": "start_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "End date (YYYY-MM-DD format, required for period=custom)",
+                        "name": "end_date",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/statistics.StatSummary"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Deletes all statistics data from the database",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "summary": "Reset all statistics",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/statistics/all-time": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "summary": "Get all-time statistics",
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/statistics/available-months": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "statistics"
+                ],
+                "summary": "Get available months",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
                                 "type": "string"
                             }
                         }
@@ -5823,114 +6559,6 @@
                 }
             }
         },
-        "/translate/article": {
-            "post": {
-                "description": "Translate an article's title to the target language (uses AI or Google based on settings)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "translation"
-                ],
-                "summary": "Translate article title",
-                "parameters": [
-                    {
-                        "description": "Translation request (article_id, title, target_language)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Translation result (translated_title, limit_reached)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing required fields)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/translate/text": {
-            "post": {
-                "description": "Translate any text to the target language (uses AI or Google based on settings)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "translation"
-                ],
-                "summary": "Translate text",
-                "parameters": [
-                    {
-                        "description": "Translation request (text, target_language)",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "object"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Translation result (translated_text, html)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad request (missing required fields)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/translation/test-custom": {
             "post": {
                 "description": "Test a custom translation API configuration",
@@ -5974,72 +6602,6 @@
                 }
             }
         },
-        "/translations/clear": {
-            "post": {
-                "description": "Clear all translated article titles from the database",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "translation"
-                ],
-                "summary": "Clear all translations",
-                "responses": {
-                    "200": {
-                        "description": "Success status",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "boolean"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal server error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/update/check": {
-            "get": {
-                "description": "Check GitHub for the latest stable release version (pre-releases are filtered out)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "update"
-                ],
-                "summary": "Check for updates",
-                "responses": {
-                    "200": {
-                        "description": "Update info (current_version, latest_version, update_available, download_url, release_notes)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "500": {
-                        "description": "Error checking for updates",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    }
-                }
-            }
-        },
         "/version": {
             "get": {
                 "description": "Get the current application version string",
@@ -6056,6 +6618,56 @@
                 "responses": {
                     "200": {
                         "description": "Application version (version)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/webpage/proxy": {
+            "get": {
+                "description": "Proxy webpage HTML content and rewrite resource URLs to bypass CORS restrictions",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "media"
+                ],
+                "summary": "Proxy webpage content",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Webpage URL to proxy",
+                        "name": "url",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Webpage HTML content",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request (missing or invalid URL)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -6123,31 +6735,7 @@
                 }
             }
         },
-        "/window/state": {
-            "get": {
-                "description": "Get the saved window state (position, size, maximized status)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "window"
-                ],
-                "summary": "Get window state",
-                "responses": {
-                    "200": {
-                        "description": "Window state (x, y, width, height, maximized)",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            },
+        "/window/save": {
             "post": {
                 "description": "Save the current window state (position, size, maximized status)",
                 "consumes": [
@@ -6189,6 +6777,32 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/window/state": {
+            "get": {
+                "description": "Get the saved window state (position, size, maximized status)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "window"
+                ],
+                "summary": "Get window state",
+                "responses": {
+                    "200": {
+                        "description": "Window state (x, y, width, height, maximized)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -6738,6 +7352,91 @@
                     "type": "string"
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "feed.Preview": {
+            "type": "object",
+            "properties": {
+                "articles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/feed.PreviewArticle"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "feed.PreviewArticle": {
+            "type": "object",
+            "properties": {
+                "content_html": {
+                    "type": "string"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "feed.XPathPreviewNode": {
+            "type": "object",
+            "properties": {
+                "base_url": {
+                    "type": "string"
+                },
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/feed.XPathPreviewNode"
+                    }
+                },
+                "classes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "date": {
+                    "type": "string"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "html": {
+                    "description": "HTML must be displayed in an opaque sandbox with the inspector's nonce CSP.",
+                    "type": "string"
+                },
+                "image": {
+                    "type": "string"
+                },
+                "link": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "tag": {
+                    "type": "string"
+                },
+                "text": {
                     "type": "string"
                 }
             }
