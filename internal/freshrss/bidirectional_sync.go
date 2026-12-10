@@ -352,6 +352,9 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 		Provider         string
 	}
 	feedMap := make(map[feedKey]*models.Feed)
+	// The server's feed ID ("feed/12") is the identity of a synced feed. URLs
+	// can change on the server (redirects, edits) and titles are not unique.
+	remoteIDMap := make(map[string]*models.Feed)
 	titleMap := make(map[string]int64)
 	// Track categories to check if they contain non-FreshRSS feeds
 	categoryMap := make(map[string][]*models.Feed) // category -> feeds in this category
@@ -362,6 +365,9 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 			Provider:         existingFeeds[i].SyncProvider,
 		}
 		feedMap[key] = &existingFeeds[i]
+		if existingFeeds[i].IsFreshRSSSource && existingFeeds[i].SyncProvider == s.provider && existingFeeds[i].FreshRSSStreamID != "" {
+			remoteIDMap[existingFeeds[i].FreshRSSStreamID] = &existingFeeds[i]
+		}
 		titleMap[existingFeeds[i].Title] = existingFeeds[i].ID
 		category := existingFeeds[i].Category
 		if category != "" {
@@ -456,12 +462,28 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 			IsFreshRSSSource: true, Provider: s.provider, // We're syncing FreshRSS feeds
 		}
 
-		if existingFeed, exists := feedMap[key]; exists {
-			// Feed exists with same URL and same source type, check if we need to update it
+		existingFeed, exists := remoteIDMap[sub.ID]
+		if !exists || sub.ID == "" {
+			existingFeed, exists = feedMap[key]
+		}
+		if exists {
+			// The same subscription: update it in place so its articles,
+			// favorites and reading history stay attached.
 			needsUpdate := false
 
 			if existingFeed.Title != feedTitle {
 				needsUpdate = true
+			}
+			if feedURL != "" && existingFeed.URL != feedURL {
+				log.Printf("Feed '%s' moved on the server from %s to %s", feedTitle, existingFeed.URL, feedURL)
+				existingFeed.URL = feedURL
+				needsUpdate = true
+			}
+			if sub.ID != "" && existingFeed.FreshRSSStreamID != sub.ID {
+				if err := s.db.SetFeedRemoteStreamID(existingFeed.ID, sub.ID); err != nil {
+					return feedsCreated, fmt.Errorf("record subscription id: %w", err)
+				}
+				existingFeed.FreshRSSStreamID = sub.ID
 			}
 
 			if category != "" && existingFeed.Category != category {
@@ -551,24 +573,25 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 		}
 	}
 
-	// Delete local FreshRSS feeds that no longer exist on the server
-	remoteFeedURLs := make(map[string]bool)
+	// A feed missing from subscription/list is not necessarily gone:
+	// FreshRSS leaves out feeds set to the "hidden" priority, and a truncated
+	// or failed response looks the same. Deleting the local copy would also
+	// delete its articles, favorites and reading history, so keep it. Removals
+	// are only applied once they can be confirmed (see the audit plan).
+	remoteIDs := make(map[string]bool, len(subscriptions))
+	remoteFeedURLs := make(map[string]bool, len(subscriptions))
 	for _, sub := range subscriptions {
+		remoteIDs[sub.ID] = true
 		remoteFeedURLs[sub.URL] = true
 	}
-
 	for _, feed := range existingFeeds {
-		if feed.IsFreshRSSSource && feed.SyncProvider == s.provider {
-			if !remoteFeedURLs[feed.URL] {
-				log.Printf("Deleting local FreshRSS feed '%s' (removed from server)", feed.Title)
-				err := s.db.DeleteFeed(feed.ID)
-				if err != nil {
-					return feedsCreated, fmt.Errorf("delete removed subscription: %w", err)
-				} else {
-					feedsCreated++
-				}
-			}
+		if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
+			continue
 		}
+		if (feed.FreshRSSStreamID != "" && remoteIDs[feed.FreshRSSStreamID]) || remoteFeedURLs[feed.URL] {
+			continue
+		}
+		log.Printf("[Sync] Feed '%s' (%s) is not in the server's subscription list; keeping it and its articles", feed.Title, feed.FreshRSSStreamID)
 	}
 
 	return feedsCreated, nil

@@ -818,3 +818,11 @@ func (db *DB) GetNextPositionInCategory(category string) (int, error) {
 	}
 	return maxPos + 1, nil
 }
+
+// SetFeedRemoteStreamID records the reader server's ID for a synced feed, so
+// later syncs recognise it even if the server changes its URL or title.
+func (db *DB) SetFeedRemoteStreamID(id int64, streamID string) error {
+	db.WaitForReady()
+	_, err := db.Exec("UPDATE feeds SET freshrss_stream_id = ? WHERE id = ?", streamID, id)
+	return err
+}
