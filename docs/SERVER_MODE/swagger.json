@@ -5112,6 +5112,125 @@
                 }
             }
         },
+        "/reader/accounts": {
+            "get": {
+                "description": "The local library and each enabled reader account, with whether subscriptions can be added to it. The first entry is the default choice.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Subscription accounts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/freshrss.ReaderAccount"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/categories": {
+            "get": {
+                "description": "Categories of a reader account, read from the server, including empty ones. Article labels are not included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Account categories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Account ID (freshrss)",
+                        "name": "account",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/freshrss.Folder"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Unknown or disabled account (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "The server could not be reached or refused the credentials (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/subscriptions": {
+            "post": {
+                "description": "Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Add a subscription to a reader account",
+                "parameters": [
+                    {
+                        "description": "Subscription (account, url, title, category)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.RemoteSubscriptionResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or account (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Already subscribed (existing_remote_id, existing_local_feed_id)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.RemoteSubscriptionResult"
+                        }
+                    },
+                    "502": {
+                        "description": "The server rejected or did not confirm the subscription (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    }
+                }
+            }
+        },
         "/refresh": {
             "post": {
                 "description": "Trigger a background refresh of all feeds",
@@ -7438,6 +7557,87 @@
                 },
                 "text": {
                     "type": "string"
+                }
+            }
+        },
+        "freshrss.Folder": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "user/-/label/\u003cname\u003e",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "\u003cname\u003e",
+                    "type": "string"
+                }
+            }
+        },
+        "freshrss.ReaderAccount": {
+            "type": "object",
+            "properties": {
+                "can_subscribe": {
+                    "description": "CanSubscribe is true where adding subscriptions has been verified.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "description": "\"local\", \"freshrss\" or \"miniflux\"",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "same values",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name identifies the account to the user: username and server host.",
+                    "type": "string"
+                }
+            }
+        },
+        "freshrss.RemoteSubscriptionResult": {
+            "type": "object",
+            "properties": {
+                "articles_loaded": {
+                    "type": "integer"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "existing_local_feed_id": {
+                    "type": "integer"
+                },
+                "existing_remote_id": {
+                    "description": "Existing* describe the subscription found when ErrAlreadySubscribed.",
+                    "type": "string"
+                },
+                "local_feed_id": {
+                    "type": "integer"
+                },
+                "remote_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "warning": {
+                    "type": "string"
+                }
+            }
+        },
+        "freshrss.readerFailure": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
                 }
             }
         },

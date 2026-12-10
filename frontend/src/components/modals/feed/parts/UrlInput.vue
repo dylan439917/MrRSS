@@ -9,10 +9,13 @@ interface Props {
   modelValue: string;
   mode: 'add' | 'edit';
   isInvalid?: boolean;
+  /** Whether rsshub:// routes may be entered; off where the address goes to a server. */
+  allowRsshub?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   isInvalid: false,
+  allowRsshub: true,
 });
 
 const emit = defineEmits<{
@@ -37,9 +40,9 @@ watch(
 );
 
 // Dynamic placeholder
-const inputPlaceholder = computed(() => {
-  return t('setting.rsshub.urlPlaceholder');
-});
+const inputPlaceholder = computed(() =>
+  props.allowRsshub ? t('setting.rsshub.urlPlaceholder') : t('modal.feed.feedUrlPlaceholder')
+);
 
 // Handle input event - just update local value
 function handleInput(event: Event) {
@@ -56,7 +59,7 @@ const conversion = ref<{ original: string; suggestion: RSSHubSuggestion } | null
 const rsshubEnabled = computed(() => Boolean(settings.value.rsshub_enabled));
 
 function convertProfileLink() {
-  if (props.mode !== 'add') return;
+  if (props.mode !== 'add' || !props.allowRsshub) return;
   const original = localValue.value.trim();
   const suggestion = suggestRSSHubRoute(original);
   if (!suggestion) return;

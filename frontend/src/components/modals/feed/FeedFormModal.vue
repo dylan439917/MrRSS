@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PhArrowClockwise, PhCaretDown, PhCaretRight, PhRss } from '@phosphor-icons/vue';
 import type { Feed } from '@/types/models';
@@ -19,6 +19,8 @@ import TagSelector from './parts/TagSelector.vue';
 import FeedViewSelector, { type FeedViewChoice } from './parts/FeedViewSelector.vue';
 import FeedContentOptions from './parts/FeedContentOptions.vue';
 import AdvancedSettings from './parts/AdvancedSettings.vue';
+import AccountSelector from './parts/AccountSelector.vue';
+import { useReaderAccounts } from '@/composables/feed/useReaderAccounts';
 import { useAppStore } from '@/stores/app';
 
 interface Props {
@@ -95,13 +97,36 @@ const {
   selectedTags,
 } = useFeedForm(props.feed);
 
+// Where a new subscription goes: the local library or a reader account.
+const reader = useReaderAccounts();
+const readerAccount = reader.account;
+const isRemoteAdd = computed(() => props.mode === 'add' && reader.isRemote.value);
+const remoteServiceName = computed(() =>
+  reader.selectedAccount.value?.kind === 'miniflux' ? 'Miniflux' : 'FreshRSS'
+);
+onMounted(() => {
+  if (props.mode === 'add') void reader.loadAccounts();
+});
+// Categories belong to one account: never carry a choice across.
+watch(readerAccount, () => handleCategoryChange(''));
+watch(isRemoteAdd, (remote) => {
+  // The server fetches the feed, so only feed addresses apply.
+  if (remote) feedType.value = 'url';
+});
+/** Categories offered for the chosen destination. */
+const categoryChoices = computed(() =>
+  isRemoteAdd.value ? reader.remoteCategories.value : existingCategories.value
+);
+
 const sourceId = useId();
-const sourceTypes = computed(() => [
-  { id: 'url' as const, label: t('modal.feed.sourceRSS') },
-  { id: 'script' as const, label: t('modal.feed.sourceScript') },
-  { id: 'xpath' as const, label: 'XPath' },
-  { id: 'email' as const, label: t('modal.feed.sourceEmail') },
-]);
+const sourceTypes = computed(() =>
+  [
+    { id: 'url' as const, label: t('modal.feed.sourceRSS') },
+    { id: 'script' as const, label: t('modal.feed.sourceScript') },
+    { id: 'xpath' as const, label: 'XPath' },
+    { id: 'email' as const, label: t('modal.feed.sourceEmail') },
+  ].filter((type) => !isRemoteAdd.value || type.id === 'url')
+);
 const previewTrigger = useTemplateRef<HTMLButtonElement>('previewTrigger');
 const previewHeading = useTemplateRef<HTMLElement>('previewHeading');
 const urlField = useTemplateRef<InstanceType<typeof UrlInput>>('urlField');
@@ -128,7 +153,7 @@ const categoryRequest = computed(() => {
     category.value ||
     showCustomCategory.value ||
     isSubmitting.value ||
-    existingCategories.value.length === 0
+    categoryChoices.value.length === 0
   )
     return null;
 
@@ -159,7 +184,7 @@ watch(
         });
         if (!response.ok) return;
         const result: { category: string } = await response.json();
-        if (!request.signal.aborted && existingCategories.value.includes(result.category)) {
+        if (!request.signal.aborted && categoryChoices.value.includes(result.category)) {
           suggestedCategory.value = result.category;
         }
       } catch {
@@ -263,12 +288,62 @@ async function saveViewChoice(feedId: number | undefined): Promise<void> {
   if (!ok) window.showToast(t('common.errors.savingSettings'), 'error');
 }
 
+/** Adds the subscription on the reader server; it reports only confirmed results. */
+async function submitRemote() {
+  const outcome = await reader.subscribe({
+    url: url.value.trim(),
+    title: title.value.trim(),
+    category: category.value.trim(),
+  });
+  const service = remoteServiceName.value;
+  if (outcome.status === 'added') {
+    const { result } = outcome;
+    await saveViewChoice(result.local_feed_id);
+    emit('added', result.local_feed_id);
+    resetForm();
+    window.showToast(
+      t('modal.feed.account.added', {
+        service,
+        title: result.title,
+        category: result.category || t('modal.feed.account.defaultCategory', { service }),
+      }) +
+        (result.warning ? ` — ${t('modal.feed.account.addedWithWarning')}` : '') +
+        (result.articles_loaded === 0
+          ? ` — ${t('modal.feed.account.articlesPending', { service })}`
+          : ''),
+      result.warning ? 'warning' : 'success'
+    );
+    close();
+    return;
+  }
+  if (outcome.status === 'duplicate') {
+    if (outcome.result.existing_local_feed_id) {
+      emit('added', outcome.result.existing_local_feed_id);
+      close();
+      window.showToast(t('modal.feed.account.duplicateOpened', { service }), 'info');
+    } else {
+      submitError.value = t('modal.feed.account.duplicateNotSynced', { service });
+    }
+    return;
+  }
+  submitError.value = t(`modal.feed.account.errors.${outcome.reason}`, { service });
+}
+
 async function submit() {
   if (isSubmitting.value || !isFormValid.value) {
     return;
   }
   isSubmitting.value = true;
   submitError.value = '';
+
+  if (isRemoteAdd.value) {
+    try {
+      await submitRemote();
+    } finally {
+      isSubmitting.value = false;
+    }
+    return;
+  }
 
   try {
     const body: Record<string, string | boolean | number | number[]> = {
@@ -409,6 +484,11 @@ const modalTitle = computed(() => {
 
 // Computed submit button text
 const submitButtonText = computed(() => {
+  if (isRemoteAdd.value) {
+    return t(isSubmitting.value ? 'modal.feed.account.adding' : 'modal.feed.account.add', {
+      service: remoteServiceName.value,
+    });
+  }
   if (isSubmitting.value) {
     return props.mode === 'add' ? t('modal.feed.adding') : t('common.pagination.saving');
   }
@@ -440,7 +520,13 @@ const submitButtonText = computed(() => {
       @retry="startPreview"
     />
     <fieldset v-else :disabled="isSubmitting" class="feed-form min-w-0">
+      <AccountSelector
+        v-if="mode === 'add' && reader.hasChoice.value"
+        v-model="readerAccount"
+        :accounts="reader.accounts.value"
+      />
       <OverlayTabs
+        v-if="sourceTypes.length > 1"
         v-model="feedType"
         :items="sourceTypes"
         :id-prefix="sourceId"
@@ -449,12 +535,18 @@ const submitButtonText = computed(() => {
       />
       <div
         :id="sourceId + '-panel-' + feedType"
-        role="tabpanel"
-        :aria-labelledby="sourceId + '-tab-' + feedType"
+        :role="sourceTypes.length > 1 ? 'tabpanel' : undefined"
+        :aria-labelledby="sourceTypes.length > 1 ? sourceId + '-tab-' + feedType : undefined"
         class="feed-source-panel"
       >
         <template v-if="feedType === 'url'">
-          <UrlInput ref="urlField" v-model="url" :mode="mode" :is-invalid="isUrlInvalid" />
+          <UrlInput
+            ref="urlField"
+            v-model="url"
+            :mode="mode"
+            :is-invalid="isUrlInvalid"
+            :allow-rsshub="!isRemoteAdd"
+          />
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <button
               v-if="mode === 'add'"
@@ -467,7 +559,7 @@ const submitButtonText = computed(() => {
               {{ t('modal.feed.previewTitle') }}
             </button>
             <button
-              v-if="isRSSHubEnabled"
+              v-if="isRSSHubEnabled && !isRemoteAdd"
               type="button"
               class="source-link"
               @click="insertRSSHubPrefix"
@@ -555,7 +647,12 @@ const submitButtonText = computed(() => {
               :category="category"
               :category-selection="categorySelection"
               :show-custom-category="showCustomCategory"
-              :existing-categories="existingCategories"
+              :existing-categories="categoryChoices"
+              :default-label="
+                isRemoteAdd
+                  ? t('modal.feed.account.defaultCategory', { service: remoteServiceName })
+                  : undefined
+              "
               @update:category="category = $event"
               @update:category-selection="categorySelection = $event"
               @update:show-custom-category="showCustomCategory = $event"
@@ -570,8 +667,44 @@ const submitButtonText = computed(() => {
             >
               {{ t('modal.feed.suggestedCategory', { category: suggestedCategory }) }}
             </button>
+            <p
+              v-if="isRemoteAdd"
+              class="-mt-2 mb-3 text-xs"
+              :class="
+                reader.categoriesState.value === 'error'
+                  ? 'text-[var(--overlay-danger)]'
+                  : 'text-text-tertiary'
+              "
+              role="status"
+              data-testid="remote-categories-status"
+            >
+              <template v-if="reader.categoriesState.value === 'loading'">
+                {{ t('modal.feed.account.loadingCategories', { service: remoteServiceName }) }}
+              </template>
+              <template v-else-if="reader.categoriesState.value === 'error'">
+                {{
+                  t(`modal.feed.account.errors.${reader.categoriesError.value}`, {
+                    service: remoteServiceName,
+                  })
+                }}
+                <button
+                  type="button"
+                  class="ms-1 text-accent hover:underline"
+                  @click="reader.loadCategories()"
+                >
+                  {{ t('modal.feed.account.retry') }}
+                </button>
+              </template>
+              <template v-else>
+                {{ t('modal.feed.account.categoriesHint', { service: remoteServiceName }) }}
+              </template>
+            </p>
           </div>
-          <TagSelector :selected-tags="selectedTags" @update:selected-tags="selectedTags = $event" />
+          <TagSelector
+            v-if="!isRemoteAdd"
+            :selected-tags="selectedTags"
+            @update:selected-tags="selectedTags = $event"
+          />
         </div>
         <FeedViewSelector
           v-model="viewChoice"
@@ -581,8 +714,11 @@ const submitButtonText = computed(() => {
         />
       </section>
 
+      <p v-if="isRemoteAdd" class="text-xs text-text-tertiary" data-testid="remote-fetch-note">
+        {{ t('modal.feed.account.remoteFetchNote', { service: remoteServiceName }) }}
+      </p>
       <!-- Advanced Settings Toggle -->
-      <div class="feed-advanced-toggle">
+      <div v-if="!isRemoteAdd" class="feed-advanced-toggle">
         <button
           type="button"
           class="overlay-button overlay-secondary"
@@ -611,7 +747,7 @@ const submitButtonText = computed(() => {
         :feed-id="feed.id"
       />
       <AdvancedSettings
-        v-if="showAdvancedSettings"
+        v-if="showAdvancedSettings && !isRemoteAdd"
         :image-gallery-enabled="imageGalleryEnabled"
         :is-image-mode="isImageMode"
         :hide-from-timeline="hideFromTimeline"

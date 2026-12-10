@@ -986,6 +986,28 @@ Get fetch progress
 
 Get task details
 
+## Reader
+
+### `GET /reader/accounts`
+
+Subscription accounts
+
+### `GET /reader/categories`
+
+Account categories
+
+Parameters:
+  - `account` (query, required): Account ID (freshrss)
+
+### `POST /reader/subscriptions`
+
+Add a subscription to a reader account
+
+Parameters:
+  - `request` (body, required): Subscription (account, url, title, category)
+
+Request body: see the Swagger schema for full field details.
+
 ## Refresh
 
 ### `POST /refresh`

@@ -618,52 +618,6 @@ func (c *Client) UnstarBatch(ctx context.Context, itemIDs []string) error {
 	return c.editTag(ctx, itemIDs, "", TagStarred)
 }
 
-// SubscribeToFeed subscribes to a new feed
-func (c *Client) SubscribeToFeed(ctx context.Context, feedURL, title string) error {
-	if c.authToken == "" {
-		return fmt.Errorf("not authenticated")
-	}
-
-	token, err := c.GetToken(ctx)
-	if err != nil {
-		return fmt.Errorf("get token: %w", err)
-	}
-
-	data := url.Values{}
-	data.Set("T", token)
-	data.Set("s", "feed/"+feedURL)
-	if title != "" {
-		data.Set("t", title)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST",
-		c.baseURL+"/reader/api/0/subscription/edit",
-		strings.NewReader(data.Encode()))
-	if err != nil {
-		return fmt.Errorf("create subscribe request: %w", err)
-	}
-
-	req.Header.Set("Authorization", "GoogleLogin auth="+c.authToken)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	// Add subscription
-	data.Set("ac", "subscribe")
-	req.Body = io.NopCloser(strings.NewReader(data.Encode()))
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("subscribe request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("subscribe failed with status %d: %s", resp.StatusCode, string(body))
-	}
-
-	return nil
-}
-
 // SyncService handles synchronization between MrRSS and FreshRSS
 type SyncService struct {
 	client *Client

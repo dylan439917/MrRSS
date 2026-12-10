@@ -78,4 +78,9 @@ func registerOtherRoutes(mux *http.ServeMux, h *core.Handler) {
 	mux.HandleFunc("/api/miniflux/sync", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleSync(h, w, r) })
 	mux.HandleFunc("/api/miniflux/sync-feed", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleSyncFeed(h, w, r) })
 	mux.HandleFunc("/api/miniflux/status", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleSyncStatus(h, w, r) })
+
+	// Reader accounts: subscription management
+	mux.HandleFunc("/api/reader/accounts", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleReaderAccounts(h, w, r) })
+	mux.HandleFunc("/api/reader/categories", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleReaderCategories(h, w, r) })
+	mux.HandleFunc("/api/reader/subscriptions", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleAddReaderSubscription(h, w, r) })
 }

@@ -635,6 +635,47 @@ const en: TranslationMessages = {
       startDiscovery: 'Start discovery',
     },
     feed: {
+      feedUrlPlaceholder: 'https://example.com/feed.xml',
+      account: {
+        label: 'Subscribe in',
+        local: 'MrRSS (this device)',
+        unsupported: 'not supported yet',
+        localHint: 'MrRSS fetches this feed itself; it stays on this device.',
+        remoteHint:
+          '{service} fetches this feed; it appears on every app connected to the account.',
+        defaultCategory: '{service} default category',
+        loadingCategories: 'Loading {service} categories…',
+        categoriesHint:
+          'Categories come from {service}. A new category is created on {service} with this subscription.',
+        retry: 'Retry',
+        remoteFetchNote:
+          '{service} fetches this feed, so proxy and refresh settings are set on {service}.',
+        add: 'Add to {service}',
+        adding: 'Adding to {service}…',
+        added: 'Added to {service}: {title} ({category})',
+        articlesPending: 'articles appear once {service} has fetched them',
+        addedWithWarning: 'check its category',
+        duplicateOpened: 'This feed is already in {service}; showing it.',
+        duplicateNotSynced: 'This feed is already in {service}. Sync {service} to show it here.',
+        errors: {
+          login_failed:
+            'Signing in to {service} failed. Check the server address, username and API password in Settings.',
+          timeout: '{service} did not answer in time. Nothing was added; try again.',
+          rejected:
+            '{service} rejected the feed: the server may be unable to reach this address, or it is not a feed. Nothing was added.',
+          not_confirmed:
+            '{service} did not confirm the subscription, so nothing was added. Sync later to check.',
+          unreachable: 'Could not reach {service}. Nothing was added.',
+          account_unsupported: 'Subscriptions cannot be added to this account yet.',
+          account_unavailable: 'This account is not enabled or its settings are incomplete.',
+          invalid_request: 'The request was invalid.',
+          invalid_url: 'Enter an http or https feed address.',
+          rsshub_route:
+            'RSSHub routes cannot be added to {service} yet. Enter the full feed address.',
+          sync_running: 'A {service} sync is running. Try again in a moment.',
+          network: 'MrRSS could not be reached. Nothing was added.',
+        },
+      },
       viewLabel: 'Show in view',
       viewAutomatic: 'Automatic ({view})',
       rsshubConverted:
