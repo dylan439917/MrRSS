@@ -1,0 +1,240 @@
+package freshrss
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+
+	"MrRSS/internal/database"
+	"MrRSS/internal/models"
+)
+
+// editLikeFreshRSS applies ac=edit the way FreshRSS does: t renames, a moves
+// (creating the category), r alone moves to the default category.
+func editLikeFreshRSS(r *http.Request, f *fakeReader) (int, string) {
+	if r.PostForm.Get("ac") != "edit" {
+		return 400, "Bad Request!"
+	}
+	id := r.PostForm.Get("s")
+	for i := range f.subs {
+		if f.subs[i].ID != id {
+			continue
+		}
+		if t := r.PostForm.Get("t"); t != "" {
+			f.subs[i].Title = t
+		}
+		if a := r.PostForm.Get("a"); a != "" {
+			name := folderName(a)
+			f.addFolder(name)
+			f.subs[i].Categories = []Category{{ID: a, Label: name}}
+		} else if r.PostForm.Get("r") != "" {
+			f.subs[i].Categories = []Category{{ID: folderID("Uncategorized"), Label: "Uncategorized"}}
+		}
+		return 200, "OK"
+	}
+	return 400, "Bad Request!"
+}
+
+type editFixture struct {
+	f      *fakeReader
+	s      *BidirectionalSyncService
+	db     *database.DB
+	feedID int64
+}
+
+func newEditFixture(t *testing.T) editFixture {
+	t.Helper()
+	f := &fakeReader{
+		folders: []string{"Uncategorized", "Tech"},
+		subs:    []Subscription{{ID: "feed/3", Title: "Blog", URL: "https://blog.example/rss", Categories: []Category{{ID: folderID("Tech"), Label: "Tech"}}}},
+		onEdit:  editLikeFreshRSS,
+	}
+	s, db := newRemoteTest(t, f)
+	if _, err := s.createFeedsFromSubscriptions(context.Background(), f.subs); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := db.QueryRow("SELECT id FROM feeds WHERE freshrss_stream_id = 'feed/3'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return editFixture{f, s, db, id}
+}
+
+func (x editFixture) local(t *testing.T) (title, category string) {
+	t.Helper()
+	if err := x.db.QueryRow("SELECT title, category FROM feeds WHERE id = ?", x.feedID).Scan(&title, &category); err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
+func (x editFixture) queued(t *testing.T) []database.ReaderFeedEdit {
+	t.Helper()
+	edits, err := x.db.ListReaderFeedEdits("freshrss", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return edits
+}
+
+func ptr(s string) *string { return &s }
+
+func TestEditFeedRenamesAndMovesOnTheServer(t *testing.T) {
+	x := newEditFixture(t)
+	out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Engineering blog"), Category: ptr("Reading")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.State != FeedSynced {
+		t.Fatalf("outcome %+v", out)
+	}
+	if x.f.subs[0].Title != "Engineering blog" || subscriptionCategory(x.f.subs[0]) != "Reading" {
+		t.Fatalf("server: %+v", x.f.subs[0])
+	}
+	if title, category := x.local(t); title != "Engineering blog" || category != "Reading" {
+		t.Fatalf("local: %q in %q", title, category)
+	}
+	if len(x.queued(t)) != 0 {
+		t.Fatal("an applied edit must leave the queue")
+	}
+
+	// Moving to the default category.
+	if out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Category: ptr("")}); err != nil || out.State != FeedSynced {
+		t.Fatalf("move to default: %+v %v", out, err)
+	}
+	if subscriptionCategory(x.f.subs[0]) != "Uncategorized" {
+		t.Fatalf("server category %q", subscriptionCategory(x.f.subs[0]))
+	}
+}
+
+func TestEditFeedDoesNotTrustAnOKThatChangedNothing(t *testing.T) {
+	x := newEditFixture(t)
+	x.f.onEdit = func(*http.Request, *fakeReader) (int, string) { return 200, "OK" }
+	out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("New name")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.State != FeedFailed || out.Reason != "not_applied" {
+		t.Fatalf("outcome %+v", out)
+	}
+	// The user's change stays visible and queued until retried or discarded.
+	if title, _ := x.local(t); title != "New name" {
+		t.Fatalf("local title %q", title)
+	}
+	if q := x.queued(t); len(q) != 1 || q[0].State != database.ReaderOperationFailed {
+		t.Fatalf("queue %+v", q)
+	}
+}
+
+func TestEditFeedWaitsForTheServerAndAppliesOnTheNextSync(t *testing.T) {
+	x := newEditFixture(t)
+	down := true
+	healthy := x.f.onEdit
+	x.f.onEdit = func(r *http.Request, f *fakeReader) (int, string) {
+		if down {
+			return 503, "Service Unavailable"
+		}
+		return healthy(r, f)
+	}
+	out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Offline rename")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.State != FeedPending {
+		t.Fatalf("a server error must leave the edit pending, got %+v", out)
+	}
+	// A pull while the edit is pending must not put the old title back.
+	if _, err := x.s.createFeedsFromSubscriptions(context.Background(), x.f.subs); err != nil {
+		t.Fatal(err)
+	}
+	if title, _ := x.local(t); title != "Offline rename" {
+		t.Fatalf("the pull overwrote the pending title: %q", title)
+	}
+
+	down = false
+	if err := x.s.client.Login(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	applied, err := x.s.pushPendingFeedEdits(context.Background())
+	if err != nil || applied != 1 {
+		t.Fatalf("applied %d, %v", applied, err)
+	}
+	if x.f.subs[0].Title != "Offline rename" || len(x.queued(t)) != 0 {
+		t.Fatalf("server %+v, queue %d", x.f.subs[0], len(x.queued(t)))
+	}
+}
+
+func TestAChangeMadeOnTheServerWinsOverAnUnsentEdit(t *testing.T) {
+	x := newEditFixture(t)
+	x.f.onEdit = func(*http.Request, *fakeReader) (int, string) { return 503, "" }
+	if _, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Mine")}); err != nil {
+		t.Fatal(err)
+	}
+	// Meanwhile the title is changed in the FreshRSS web interface.
+	x.f.subs[0].Title = "Theirs"
+	if _, err := x.s.createFeedsFromSubscriptions(context.Background(), x.f.subs); err != nil {
+		t.Fatal(err)
+	}
+	if title, _ := x.local(t); title != "Theirs" {
+		t.Fatalf("local title %q, want the server's", title)
+	}
+	if len(x.queued(t)) != 0 {
+		t.Fatal("the overtaken edit must be dropped")
+	}
+}
+
+func TestDiscardingAnEditRestoresTheServerValues(t *testing.T) {
+	x := newEditFixture(t)
+	x.f.onEdit = func(*http.Request, *fakeReader) (int, string) { return 400, "Bad Request!" }
+	out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Rejected"), Category: ptr("Elsewhere")})
+	if err != nil || out.State != FeedFailed || out.Reason != "rejected" {
+		t.Fatalf("outcome %+v %v", out, err)
+	}
+	if err := x.s.DiscardFeedEdit(x.feedID); err != nil {
+		t.Fatal(err)
+	}
+	if title, category := x.local(t); title != "Blog" || category != "Tech" {
+		t.Fatalf("local after discard: %q in %q", title, category)
+	}
+	if len(x.queued(t)) != 0 {
+		t.Fatal("a discarded edit must leave the queue")
+	}
+}
+
+func TestEditFeedRefusesFeedsOfOtherSources(t *testing.T) {
+	x := newEditFixture(t)
+	localID, err := x.db.AddFeed(&models.Feed{Title: "Local", URL: "https://local.example/rss"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.s.EditFeed(context.Background(), localID, FeedEditRequest{Title: ptr("x")}); !errors.Is(err, ErrNotSyncedFeed) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("  ")}); err == nil {
+		t.Fatal("an empty title must be refused")
+	}
+}
+
+func TestRemoteCategoryNameRemovesTheLocalSuffix(t *testing.T) {
+	for local, remote := range map[string]string{
+		"News (FreshRSS)": "News", "News (FreshRSS 2)": "News", "News": "News",
+		"News (Miniflux)": "News", "A (FreshRSS x)": "A (FreshRSS x)",
+	} {
+		if got := remoteCategoryName(local); got != remote {
+			t.Errorf("%q -> %q, want %q", local, got, remote)
+		}
+	}
+}
+
+func TestUnreachableServerIsNotReportedAsALoginFailure(t *testing.T) {
+	x := newEditFixture(t)
+	x.s.client.baseURL = "http://127.0.0.1:9/api/greader.php"
+	out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Offline")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.State != FeedPending || out.Reason != "unreachable" {
+		t.Fatalf("outcome %+v, want pending/unreachable", out)
+	}
+}

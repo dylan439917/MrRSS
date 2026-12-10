@@ -999,6 +999,20 @@ Account categories
 Parameters:
   - `account` (query, required): Account ID (freshrss)
 
+### `POST /reader/feed-edits/discard`
+
+Discard a feed edit
+
+Parameters:
+  - `feed_id` (query, required): Local feed ID
+
+### `POST /reader/feed-edits/retry`
+
+Retry a feed edit
+
+Parameters:
+  - `feed_id` (query, required): Local feed ID
+
 ### `POST /reader/subscriptions`
 
 Add a subscription to a reader account

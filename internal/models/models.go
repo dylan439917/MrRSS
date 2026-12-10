@@ -46,6 +46,10 @@ type Feed struct {
 	IsFreshRSSSource bool   `json:"is_freshrss_source"` // Whether this feed is from FreshRSS sync
 	SyncProvider     string `json:"sync_provider"`
 	FreshRSSStreamID string `json:"freshrss_stream_id"` // FreshRSS stream ID (e.g., "feed/http://...")
+	// SyncState and SyncError describe unsent changes of a synced feed:
+	// synced, pending or failed. Computed, not stored in the feeds table.
+	SyncState string `json:"sync_state,omitempty"`
+	SyncError string `json:"sync_error,omitempty"`
 	// Statistics
 	LatestArticleTime *time.Time `json:"latest_article_time,omitempty"` // Latest article publish time
 	ArticlesPerMonth  float64    `json:"articles_per_month,omitempty"`  // Average articles per month (last 90 days / 3)

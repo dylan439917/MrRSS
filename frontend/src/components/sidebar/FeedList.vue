@@ -5,6 +5,7 @@ import FeedContentOptions from '@/components/modals/feed/parts/FeedContentOption
 import { nextTick, ref, computed, useTemplateRef, watch, onMounted, onUnmounted } from 'vue';
 import { useAppStore } from '@/stores/app';
 import { useI18n } from 'vue-i18n';
+import { useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
 import { useSidebarSort, sidebarSortModes } from '@/composables/ui/useSidebarSort';
 import { withShortcut } from '@/composables/ui/shortcutBindings';
 import { useCategoryOrder } from '@/composables/ui/useCategoryOrder';
@@ -51,6 +52,7 @@ const emit = defineEmits<{
 
 const store = useAppStore();
 const { t } = useI18n();
+const syncedEdits = useSyncedFeedEdits();
 const { settings, fetchSettings } = useSettings();
 
 // Saved filters
@@ -324,7 +326,8 @@ function handleDragStart(feedId: number, event: Event) {
     return;
   }
   const feed = store.feeds?.find((f) => f.id === feedId);
-  if (feed?.is_freshrss_source) {
+  // FreshRSS feeds are moved on the server; feeds of other accounts stay put.
+  if (feed?.is_freshrss_source && feed.sync_provider !== 'freshrss') {
     event.preventDefault();
     window.showToast(t('setting.freshrss.feedLocked'), 'info');
     return;
@@ -390,7 +393,10 @@ async function handleDrop(categoryName: string, feeds: any[]) {
 
     if (result.success) {
       await store.fetchFeeds();
-      window.showToast(t('modal.feed.feedReordered'), 'success');
+      if (result.outcome && draggedFeed) syncedEdits.announce(result.outcome, draggedFeed);
+      else window.showToast(t('modal.feed.feedReordered'), 'success');
+    } else if (result.reason === 'mixed_category') {
+      window.showToast(t('setting.freshrss.feedLocked'), 'info');
     } else {
       window.showToast(t('common.errors.reorderingFeed') + ': ' + result.error, 'error');
     }

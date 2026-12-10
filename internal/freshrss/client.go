@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -76,6 +77,9 @@ func NewClientForProvider(serverURL, username, password, provider string) *Clien
 	}
 }
 
+// ErrBadCredentials reports a server that refused the username or API password.
+var ErrBadCredentials = errors.New("the server refused the username or API password")
+
 // Login authenticates with the FreshRSS server and retrieves an auth token
 func (c *Client) Login(ctx context.Context) error {
 	data := url.Values{}
@@ -97,6 +101,9 @@ func (c *Client) Login(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%w (HTTP %d)", ErrBadCredentials, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("login returned HTTP %d", resp.StatusCode)
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -375,48 +376,17 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 		}
 	}
 
-	// Helper function to generate unique category name for FreshRSS
 	generateFreshRSSCategoryName := func(originalCategory string) string {
-		// If category doesn't exist or has only FreshRSS feeds, use as-is
-		feeds := categoryMap[originalCategory]
-		if len(feeds) == 0 {
-			return originalCategory
-		}
-		allFreshRSS := true
-		for _, feed := range feeds {
-			if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
-				allFreshRSS = false
-				break
-			}
-		}
-		if allFreshRSS {
-			return originalCategory
-		}
+		return s.localCategoryName(originalCategory, categoryMap)
+	}
 
-		// Category has mixed or non-FreshRSS feeds, need to rename
-		providerName := "FreshRSS"
-		if s.provider == "miniflux" {
-			providerName = "Miniflux"
-		}
-		newCategory := originalCategory + " (" + providerName + ")"
-		counter := 1
-		for {
-			available := true
-			for _, feed := range categoryMap[newCategory] {
-				if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
-					available = false
-					break
-				}
-			}
-			if available {
-				break
-			}
-			newCategory = fmt.Sprintf("%s (%s %d)", originalCategory, providerName, counter)
-			counter++
-		}
-		log.Printf("[Category Conflict] Renaming FreshRSS category '%s' to '%s' to avoid mixing with local feeds",
-			originalCategory, newCategory)
-		return newCategory
+	queuedEdits, err := s.db.ListReaderFeedEdits(s.provider, "")
+	if err != nil {
+		return 0, fmt.Errorf("read queued feed edits: %w", err)
+	}
+	edits := make(map[int64]database.ReaderFeedEdit, len(queuedEdits))
+	for _, edit := range queuedEdits {
+		edits[edit.FeedID] = edit
 	}
 
 	for _, sub := range subscriptions {
@@ -467,6 +437,29 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 			existingFeed, exists = feedMap[key]
 		}
 		if exists {
+			// An edit made in MrRSS and not yet applied on the server keeps
+			// its values, unless the server changed meanwhile.
+			if edit, queued := edits[existingFeed.ID]; queued {
+				serverCategory := ""
+				for _, cat := range sub.Categories {
+					if name := folderName(cat.ID); name != "" {
+						serverCategory = name
+						break
+					}
+				}
+				keepTitle, keepCategory, settled := reconcileEdit(edit, sub.Title, serverCategory)
+				if settled {
+					if err := s.db.DeleteReaderFeedEdit(edit.ID); err != nil {
+						return feedsCreated, fmt.Errorf("settle feed edit: %w", err)
+					}
+				}
+				if keepTitle {
+					feedTitle = existingFeed.Title
+				}
+				if keepCategory {
+					category = existingFeed.Category
+				}
+			}
 			// The same subscription: update it in place so its articles,
 			// favorites and reading history stay attached.
 			needsUpdate := false
@@ -839,11 +832,17 @@ func isGoogleReaderState(category, state string) bool {
 // pushToServer pushes local changes to FreshRSS server
 // This compares local vs remote state and immediately syncs any differences
 func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile bool) (int, error) {
+	// Subscription edits made offline or interrupted earlier.
+	editsApplied, err := s.pushPendingFeedEdits(ctx)
+	if err != nil {
+		return editsApplied, fmt.Errorf("push feed edits: %w", err)
+	}
 	pending, err := s.db.GetPendingSyncChanges(500, s.provider)
 	if err != nil {
 		return 0, fmt.Errorf("get queued changes: %w", err)
 	}
 	totalChanges, err := s.pushPendingItems(ctx, pending)
+	totalChanges += editsApplied
 	if err != nil || !reconcile {
 		return totalChanges, err
 	}
@@ -1133,4 +1132,49 @@ func extractImageURLFromHTML(htmlContent string) string {
 // GetFailedItems returns items that failed to sync
 func (s *BidirectionalSyncService) GetFailedItems(limit int) ([]database.SyncQueueItem, error) {
 	return s.db.GetFailedSyncItems(limit)
+}
+
+// localCategoryName is the local name of a server category. A local category
+// of the same name that holds feeds of another source gets a suffix, so the
+// sidebar never mixes feeds of different accounts in one category.
+func (s *BidirectionalSyncService) localCategoryName(originalCategory string, categoryMap map[string][]*models.Feed) string {
+	owned := func(name string) bool {
+		for _, feed := range categoryMap[name] {
+			if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
+				return false
+			}
+		}
+		return true
+	}
+	if owned(originalCategory) {
+		return originalCategory
+	}
+	providerName := "FreshRSS"
+	if s.provider == "miniflux" {
+		providerName = "Miniflux"
+	}
+	newCategory := originalCategory + " (" + providerName + ")"
+	for counter := 1; !owned(newCategory); counter++ {
+		newCategory = fmt.Sprintf("%s (%s %d)", originalCategory, providerName, counter)
+	}
+	log.Printf("[Category Conflict] Renaming FreshRSS category '%s' to '%s' to avoid mixing with local feeds",
+		originalCategory, newCategory)
+	return newCategory
+}
+
+// remoteCategoryName is the server name of a synced feed's local category:
+// the suffix added by localCategoryName is removed.
+func remoteCategoryName(localCategory string) string {
+	for _, provider := range []string{"FreshRSS", "Miniflux"} {
+		if strings.HasSuffix(localCategory, " ("+provider+")") {
+			return strings.TrimSuffix(localCategory, " ("+provider+")")
+		}
+		marker := " (" + provider + " "
+		if i := strings.LastIndex(localCategory, marker); i >= 0 && strings.HasSuffix(localCategory, ")") {
+			if _, err := strconv.Atoi(localCategory[i+len(marker) : len(localCategory)-1]); err == nil {
+				return localCategory[:i]
+			}
+		}
+	}
+	return localCategory
 }

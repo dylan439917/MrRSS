@@ -236,8 +236,9 @@ func (s *BidirectionalSyncService) ListRemoteFolders(ctx context.Context) ([]Fol
 	return s.client.ListFolders(ctx)
 }
 
-// ErrLoginFailed reports wrong reader credentials.
-func ErrLoginFailed(err error) bool { return errors.Is(err, errSyncLogin) }
+// ErrLoginFailed reports credentials the server refused; an unreachable
+// server is not a login failure.
+func ErrLoginFailed(err error) bool { return errors.Is(err, ErrBadCredentials) }
 
 // NewServiceForAccount builds a service for an enabled, configured account.
 func NewServiceForAccount(db *database.DB, provider string) (*BidirectionalSyncService, error) {

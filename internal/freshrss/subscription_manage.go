@@ -60,10 +60,18 @@ func (c *Client) postWrite(ctx context.Context, path string, form url.Values) er
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "OK" {
+	switch {
+	case resp.StatusCode == http.StatusOK && strings.TrimSpace(string(body)) == "OK":
+		return nil
+	case resp.StatusCode == http.StatusOK, resp.StatusCode >= 400 && resp.StatusCode < 500 &&
+		resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusTooManyRequests &&
+		resp.StatusCode != http.StatusRequestTimeout:
+		// The request itself was refused; sending it again will not help.
 		return fmt.Errorf("%w (HTTP %d)", ErrServerRejected, resp.StatusCode)
+	default:
+		// Server trouble, rate limiting or an expired session: worth retrying.
+		return fmt.Errorf("the server answered HTTP %d", resp.StatusCode)
 	}
-	return nil
 }
 
 // ListFolders returns the server's categories, including empty ones, and
@@ -143,4 +151,45 @@ func (c *Client) DeleteFolder(ctx context.Context, name string) error {
 	form := url.Values{}
 	form.Set("s", folderID(name))
 	return c.postWrite(ctx, "/reader/api/0/disable-tag", form)
+}
+
+// SubscriptionEdit changes a subscription's title and/or category.
+type SubscriptionEdit struct {
+	StreamID string // feed/<n>
+	// Title is applied when non-empty; the server cannot clear a title.
+	Title string
+	// MoveTo is the target category when Move is set; empty moves the
+	// subscription to the default category.
+	Move   bool
+	MoveTo string
+	// From is the current category, needed to move to the default category.
+	From string
+}
+
+// EditSubscription renames and/or moves a subscription. FreshRSS creates an
+// unknown target category.
+func (c *Client) EditSubscription(ctx context.Context, edit SubscriptionEdit) error {
+	if !strings.HasPrefix(edit.StreamID, "feed/") || len(edit.StreamID) == len("feed/") {
+		return fmt.Errorf("invalid subscription id %q", edit.StreamID)
+	}
+	form := url.Values{}
+	form.Set("ac", "edit")
+	form.Set("s", edit.StreamID)
+	if edit.Title != "" {
+		form.Set("t", edit.Title)
+	}
+	if edit.Move {
+		if edit.MoveTo != "" {
+			form.Set("a", folderID(edit.MoveTo))
+		} else {
+			// FreshRSS moves a subscription to its default category when it
+			// is only removed from one.
+			from := edit.From
+			if from == "" {
+				from = "Uncategorized"
+			}
+			form.Set("r", folderID(from))
+		}
+	}
+	return c.postWrite(ctx, "/reader/api/0/subscription/edit", form)
 }

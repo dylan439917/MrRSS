@@ -174,7 +174,11 @@ func (db *DB) DeleteFeed(id int64) error {
 		return err
 	}
 	_, err = db.Exec("DELETE FROM feeds WHERE id = ?", id)
-	return err
+	if err != nil {
+		return err
+	}
+	// Changes queued for a feed that no longer exists can never be sent.
+	return db.DeleteReaderFeedEditsForFeed(id)
 }
 
 // GetFeeds returns all feeds ordered by category and position.

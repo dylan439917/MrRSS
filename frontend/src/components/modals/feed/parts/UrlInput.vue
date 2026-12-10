@@ -11,11 +11,14 @@ interface Props {
   isInvalid?: boolean;
   /** Whether rsshub:// routes may be entered; off where the address goes to a server. */
   allowRsshub?: boolean;
+  /** The address cannot be changed (feeds of a reader account). */
+  readonly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   isInvalid: false,
   allowRsshub: true,
+  readonly: false,
 });
 
 const emit = defineEmits<{
@@ -93,7 +96,11 @@ function openRSSHubSettings() {
       <span v-if="props.mode === 'add'" class="text-red-500">*</span></label
     >
     <div class="relative">
-      <PhLinkSimple :size="17" class="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-text-secondary" aria-hidden="true" />
+      <PhLinkSimple
+        :size="17"
+        class="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-text-secondary"
+        aria-hidden="true"
+      />
       <input
         v-model="localValue"
         :id="inputId"
@@ -104,6 +111,8 @@ function openRSSHubSettings() {
         :spellcheck="false"
         required
         :placeholder="inputPlaceholder"
+        :readonly="props.readonly || undefined"
+        :aria-readonly="props.readonly || undefined"
         class="input-field"
         :aria-invalid="(Boolean(localValue) && props.isInvalid) || undefined"
         @input="handleInput"

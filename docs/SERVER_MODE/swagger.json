@@ -5179,6 +5179,78 @@
                 }
             }
         },
+        "/reader/feed-edits/discard": {
+            "post": {
+                "description": "Abandons an unsent title or category change of a synced feed and shows the server's values again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Discard a feed edit",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Local feed ID",
+                        "name": "feed_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.FeedEditOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/feed-edits/retry": {
+            "post": {
+                "description": "Sends the title or category change of a synced feed to its reader account again and confirms it from the server.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Retry a feed edit",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Local feed ID",
+                        "name": "feed_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.FeedEditOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
         "/reader/subscriptions": {
             "post": {
                 "description": "Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists.",
@@ -7560,6 +7632,45 @@
                 }
             }
         },
+        "feed.syncedFeedFailure": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "freshrss.FeedEditOutcome": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason explains a pending or failed edit: rejected, not_applied,\nnot_found, unreachable, timeout, login_failed.",
+                    "type": "string"
+                },
+                "sync_state": {
+                    "$ref": "#/definitions/freshrss.FeedSyncState"
+                }
+            }
+        },
+        "freshrss.FeedSyncState": {
+            "type": "string",
+            "enum": [
+                "synced",
+                "pending",
+                "failed"
+            ],
+            "x-enum-varnames": [
+                "FeedSynced",
+                "FeedPending",
+                "FeedFailed"
+            ]
+        },
         "freshrss.Folder": {
             "type": "object",
             "properties": {
@@ -8007,7 +8118,14 @@
                     "description": "Path to custom script for fetching feed",
                     "type": "string"
                 },
+                "sync_error": {
+                    "type": "string"
+                },
                 "sync_provider": {
+                    "type": "string"
+                },
+                "sync_state": {
+                    "description": "SyncState and SyncError describe unsent changes of a synced feed:\nsynced, pending or failed. Computed, not stored in the feeds table.",
                     "type": "string"
                 },
                 "tags": {

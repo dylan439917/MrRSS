@@ -6,6 +6,7 @@ import (
 	browser "MrRSS/internal/handlers/browser"
 	"MrRSS/internal/handlers/core"
 	customcss "MrRSS/internal/handlers/custom_css"
+	feedhandlers "MrRSS/internal/handlers/feed"
 	freshrssHandler "MrRSS/internal/handlers/freshrss"
 	media "MrRSS/internal/handlers/media"
 	networkhandlers "MrRSS/internal/handlers/network"
@@ -83,4 +84,6 @@ func registerOtherRoutes(mux *http.ServeMux, h *core.Handler) {
 	mux.HandleFunc("/api/reader/accounts", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleReaderAccounts(h, w, r) })
 	mux.HandleFunc("/api/reader/categories", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleReaderCategories(h, w, r) })
 	mux.HandleFunc("/api/reader/subscriptions", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleAddReaderSubscription(h, w, r) })
+	mux.HandleFunc("/api/reader/feed-edits/retry", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleRetrySyncedFeedEdit(h, w, r) })
+	mux.HandleFunc("/api/reader/feed-edits/discard", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleDiscardSyncedFeedEdit(h, w, r) })
 }

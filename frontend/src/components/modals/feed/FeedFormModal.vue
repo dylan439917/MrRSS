@@ -21,6 +21,12 @@ import FeedContentOptions from './parts/FeedContentOptions.vue';
 import AdvancedSettings from './parts/AdvancedSettings.vue';
 import AccountSelector from './parts/AccountSelector.vue';
 import { useReaderAccounts } from '@/composables/feed/useReaderAccounts';
+import { useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
+
+/** Server name of a synced feed's local category (without the account suffix). */
+function serverCategoryName(local: string): string {
+  return local.replace(/ \((?:FreshRSS|Miniflux)(?: \d+)?\)$/, '');
+}
 import { useAppStore } from '@/stores/app';
 
 interface Props {
@@ -101,21 +107,58 @@ const {
 const reader = useReaderAccounts();
 const readerAccount = reader.account;
 const isRemoteAdd = computed(() => props.mode === 'add' && reader.isRemote.value);
-const remoteServiceName = computed(() =>
-  reader.selectedAccount.value?.kind === 'miniflux' ? 'Miniflux' : 'FreshRSS'
+/** Editing a feed of a FreshRSS account: title and category change on the server. */
+const isRemoteEdit = computed(
+  () =>
+    props.mode === 'edit' &&
+    !!props.feed?.is_freshrss_source &&
+    props.feed.sync_provider === 'freshrss'
 );
-onMounted(() => {
-  if (props.mode === 'add') void reader.loadAccounts();
+const isRemoteForm = computed(() => isRemoteAdd.value || isRemoteEdit.value);
+const syncedEdits = useSyncedFeedEdits();
+const remoteServiceName = computed(() =>
+  (isRemoteEdit.value ? props.feed?.sync_provider : reader.selectedAccount.value?.kind) ===
+  'miniflux'
+    ? 'Miniflux'
+    : 'FreshRSS'
+);
+
+// Reading categories is not adding a subscription, so the add errors
+// ("nothing was added") would mislead here.
+const categoriesErrorText = computed(() => {
+  const service = remoteServiceName.value;
+  const reason = reader.categoriesError.value;
+  const text =
+    reason === 'login_failed'
+      ? t('modal.feed.account.errors.login_failed', { service })
+      : t('modal.feed.account.categoriesUnavailable', { service });
+  return isRemoteEdit.value
+    ? `${text} ${t('modal.feed.syncedEdit.offlineHint', { service })}`
+    : text;
+});
+onMounted(async () => {
+  if (props.mode === 'add') {
+    void reader.loadAccounts();
+  } else if (isRemoteEdit.value && props.feed) {
+    // The feed's account offers the categories; show the server's name.
+    const serverName = serverCategoryName(props.feed.category || '');
+    categorySelection.value = serverName;
+    category.value = serverName;
+    await reader.loadAccounts();
+    reader.account.value = props.feed.sync_provider || 'freshrss';
+  }
 });
 // Categories belong to one account: never carry a choice across.
-watch(readerAccount, () => handleCategoryChange(''));
-watch(isRemoteAdd, (remote) => {
+watch(readerAccount, () => {
+  if (props.mode === 'add') handleCategoryChange('');
+});
+watch(isRemoteForm, (remote) => {
   // The server fetches the feed, so only feed addresses apply.
   if (remote) feedType.value = 'url';
 });
 /** Categories offered for the chosen destination. */
 const categoryChoices = computed(() =>
-  isRemoteAdd.value ? reader.remoteCategories.value : existingCategories.value
+  isRemoteForm.value ? reader.remoteCategories.value : existingCategories.value
 );
 
 const sourceId = useId();
@@ -125,7 +168,7 @@ const sourceTypes = computed(() =>
     { id: 'script' as const, label: t('modal.feed.sourceScript') },
     { id: 'xpath' as const, label: 'XPath' },
     { id: 'email' as const, label: t('modal.feed.sourceEmail') },
-  ].filter((type) => !isRemoteAdd.value || type.id === 'url')
+  ].filter((type) => !isRemoteForm.value || type.id === 'url')
 );
 const previewTrigger = useTemplateRef<HTMLButtonElement>('previewTrigger');
 const previewHeading = useTemplateRef<HTMLElement>('previewHeading');
@@ -424,11 +467,17 @@ async function submit() {
     // to ensure all advanced settings (hide_from_timeline, is_image_mode, etc.) are properly saved
 
     const endpoint = props.mode === 'add' ? '/api/feeds/add' : '/api/feeds/update';
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const send = () =>
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    // The sidebar shows a synced feed as syncing while its edit is sent.
+    const res =
+      isRemoteEdit.value && props.feed
+        ? await syncedEdits.track(props.feed.id, send)
+        : await send();
 
     if (res.ok) {
       if (props.mode === 'add') {
@@ -440,12 +489,32 @@ async function submit() {
       } else {
         await saveViewChoice(props.feed?.id);
         emit('updated');
-        window.showToast(t('modal.feed.feedUpdatedSuccess'), 'success');
+        if (isRemoteEdit.value && props.feed) {
+          const outcome = await res.json().catch(() => null);
+          if (outcome?.sync_state) syncedEdits.announce(outcome, props.feed);
+        } else {
+          window.showToast(t('modal.feed.feedUpdatedSuccess'), 'success');
+        }
       }
       close();
     } else {
       // Read error message from response
       const errorText = await res.text();
+
+      if (isRemoteEdit.value) {
+        let reason = '';
+        try {
+          reason = JSON.parse(errorText).reason || '';
+        } catch {
+          reason = '';
+        }
+        if (reason) {
+          submitError.value = t(`modal.feed.syncedEdit.reasons.${reason}`, {
+            service: remoteServiceName.value,
+          });
+          return;
+        }
+      }
 
       // Check if it's a duplicate URL error (409 Conflict)
       if (res.status === 409 || errorText.includes('already exists')) {
@@ -486,6 +555,11 @@ const modalTitle = computed(() => {
 const submitButtonText = computed(() => {
   if (isRemoteAdd.value) {
     return t(isSubmitting.value ? 'modal.feed.account.adding' : 'modal.feed.account.add', {
+      service: remoteServiceName.value,
+    });
+  }
+  if (isRemoteEdit.value) {
+    return t(isSubmitting.value ? 'modal.feed.syncedEdit.saving' : 'modal.feed.syncedEdit.save', {
       service: remoteServiceName.value,
     });
   }
@@ -545,8 +619,12 @@ const submitButtonText = computed(() => {
             v-model="url"
             :mode="mode"
             :is-invalid="isUrlInvalid"
-            :allow-rsshub="!isRemoteAdd"
+            :allow-rsshub="!isRemoteForm"
+            :readonly="isRemoteEdit"
           />
+          <p v-if="isRemoteEdit" class="text-xs text-text-tertiary" data-testid="remote-url-note">
+            {{ t('modal.feed.syncedEdit.urlLocked', { service: remoteServiceName }) }}
+          </p>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <button
               v-if="mode === 'add'"
@@ -559,7 +637,7 @@ const submitButtonText = computed(() => {
               {{ t('modal.feed.previewTitle') }}
             </button>
             <button
-              v-if="isRSSHubEnabled && !isRemoteAdd"
+              v-if="isRSSHubEnabled && !isRemoteForm"
               type="button"
               class="source-link"
               @click="insertRSSHubPrefix"
@@ -649,7 +727,7 @@ const submitButtonText = computed(() => {
               :show-custom-category="showCustomCategory"
               :existing-categories="categoryChoices"
               :default-label="
-                isRemoteAdd
+                isRemoteForm
                   ? t('modal.feed.account.defaultCategory', { service: remoteServiceName })
                   : undefined
               "
@@ -668,7 +746,7 @@ const submitButtonText = computed(() => {
               {{ t('modal.feed.suggestedCategory', { category: suggestedCategory }) }}
             </button>
             <p
-              v-if="isRemoteAdd"
+              v-if="isRemoteForm"
               class="-mt-2 mb-3 text-xs"
               :class="
                 reader.categoriesState.value === 'error'
@@ -682,11 +760,7 @@ const submitButtonText = computed(() => {
                 {{ t('modal.feed.account.loadingCategories', { service: remoteServiceName }) }}
               </template>
               <template v-else-if="reader.categoriesState.value === 'error'">
-                {{
-                  t(`modal.feed.account.errors.${reader.categoriesError.value}`, {
-                    service: remoteServiceName,
-                  })
-                }}
+                {{ categoriesErrorText }}
                 <button
                   type="button"
                   class="ms-1 text-accent hover:underline"
@@ -714,11 +788,11 @@ const submitButtonText = computed(() => {
         />
       </section>
 
-      <p v-if="isRemoteAdd" class="text-xs text-text-tertiary" data-testid="remote-fetch-note">
+      <p v-if="isRemoteForm" class="text-xs text-text-tertiary" data-testid="remote-fetch-note">
         {{ t('modal.feed.account.remoteFetchNote', { service: remoteServiceName }) }}
       </p>
       <!-- Advanced Settings Toggle -->
-      <div v-if="!isRemoteAdd" class="feed-advanced-toggle">
+      <div v-if="!isRemoteForm" class="feed-advanced-toggle">
         <button
           type="button"
           class="overlay-button overlay-secondary"
@@ -747,7 +821,7 @@ const submitButtonText = computed(() => {
         :feed-id="feed.id"
       />
       <AdvancedSettings
-        v-if="showAdvancedSettings && !isRemoteAdd"
+        v-if="showAdvancedSettings && !isRemoteForm"
         :image-gallery-enabled="imageGalleryEnabled"
         :is-image-mode="isImageMode"
         :hide-from-timeline="hideFromTimeline"

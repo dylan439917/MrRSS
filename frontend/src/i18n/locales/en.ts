@@ -636,6 +636,46 @@ const en: TranslationMessages = {
     },
     feed: {
       feedUrlPlaceholder: 'https://example.com/feed.xml',
+      syncedEdit: {
+        save: 'Save and sync to {service}',
+        saving: 'Syncing to {service}…',
+        offlineHint:
+          'Your changes are saved here first and sent to {service} once it can be reached.',
+        urlLocked:
+          '{service} cannot change a subscription’s address. To use another address, unsubscribe and add it again.',
+        synced: 'Saved and synced to {service}',
+        pending: 'Saved here. It is sent to {service} once {service} can be reached.',
+        failed: '{service} did not apply the change. {reason}',
+        retry: 'Retry sync',
+        discard: 'Discard local change',
+        discardTitle: 'Discard local change?',
+        discardMessage: 'The title and category from {service} are shown again.',
+        discarded: 'Local change discarded',
+        discardFailed: 'Could not discard the change',
+        retryFailed: 'Could not retry the sync',
+        syncRunning: 'A {service} sync is running and will send the change.',
+        state: {
+          syncing: 'Syncing to {service}',
+          pending: 'Waiting to sync to {service}',
+          failed: 'Sync to {service} failed.',
+        },
+        reasons: {
+          rejected: '{service} refused the change.',
+          not_applied: '{service} answered, but the change was not made.',
+          not_found: 'The subscription is no longer in {service}.',
+          unreachable: '{service} could not be reached.',
+          timeout: '{service} did not answer in time.',
+          login_failed: 'Signing in to {service} failed. Check the API password in Settings.',
+          url_change_unsupported:
+            '{service} cannot change a subscription’s address. Unsubscribe and add the new address instead.',
+          account_unsupported: 'Feeds of this account cannot be edited yet.',
+          account_unavailable: 'The account is not enabled or its settings are incomplete.',
+          invalid_edit: 'The change is not valid; a title is required.',
+          invalid_request: 'The request was invalid.',
+          sync_running: 'A {service} sync is running and will send the change.',
+          mixed_category: 'Feeds of different accounts cannot share a category.',
+        },
+      },
       account: {
         label: 'Subscribe in',
         local: 'MrRSS (this device)',
@@ -647,6 +687,7 @@ const en: TranslationMessages = {
         loadingCategories: 'Loading {service} categories…',
         categoriesHint:
           'Categories come from {service}. A new category is created on {service} with this subscription.',
+        categoriesUnavailable: 'Could not read the {service} categories.',
         retry: 'Retry',
         remoteFetchNote:
           '{service} fetches this feed, so proxy and refresh settings are set on {service}.',
