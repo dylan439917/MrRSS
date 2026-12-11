@@ -364,6 +364,13 @@ func (c *Client) GetStreamContents(ctx context.Context, streamID string, exclude
 		params.Set("c", continuationToken)
 	}
 
+	// FreshRSS has no stream for read items; it serves them as the reading
+	// list filtered to read ones (it= is "include target").
+	if streamID == readStateStream {
+		streamID = "user/-/state/com.google/reading-list"
+		params.Set("it", readStateStream)
+	}
+
 	// Add exclude types (xt parameter)
 	// Google Reader API allows filtering out specific states
 	for _, exclude := range excludeTypes {
@@ -392,6 +399,8 @@ func (c *Client) GetStreamContents(ctx context.Context, streamID string, exclude
 
 	return decodeGoogleReaderStreamContents(resp.Body)
 }
+
+const readStateStream = "user/-/state/com.google/read"
 
 // getMinifluxStreamContents fetches entry IDs first because Miniflux exposes
 // Google Reader item content through stream/items/contents rather than the

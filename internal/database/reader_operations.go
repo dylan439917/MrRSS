@@ -182,10 +182,26 @@ func (db *DB) MarkReaderFeedEdit(id int64, state ReaderOperationState, lastError
 	return err
 }
 
+// ReaderEditChangedElsewhere is the reason of an edit overtaken by a change
+// made on the server (another device or the web interface): the server's
+// values are shown, and the user chooses between retrying and discarding.
+const ReaderEditChangedElsewhere = "changed_elsewhere"
+
+// MarkReaderFeedEditConflict records that the server changed a feed while an
+// edit of it was unsent. The server's values become the edit's base, so that
+// discarding shows them and a further server change is noticed again.
+func (db *DB) MarkReaderFeedEditConflict(id int64, baseTitle, baseCategory string) error {
+	db.WaitForReady()
+	_, err := db.Exec(`UPDATE reader_operation_queue
+		SET state = ?, last_error = ?, base_title = ?, base_category = ?, updated_at = ? WHERE id = ?`,
+		string(ReaderOperationFailed), ReaderEditChangedElsewhere, baseTitle, baseCategory, time.Now().Unix(), id)
+	return err
+}
+
 // RetryReaderFeedEdit makes a failed edit pending again.
 func (db *DB) RetryReaderFeedEdit(provider string, feedID int64) error {
 	db.WaitForReady()
-	res, err := db.Exec(`UPDATE reader_operation_queue SET state = ?, updated_at = ?
+	res, err := db.Exec(`UPDATE reader_operation_queue SET state = ?, last_error = '', updated_at = ?
 		WHERE provider = ? AND feed_id = ? AND operation = ?`,
 		string(ReaderOperationPending), time.Now().Unix(), provider, feedID, feedEditOperation)
 	if err != nil {

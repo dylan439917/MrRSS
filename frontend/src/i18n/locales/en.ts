@@ -674,6 +674,8 @@ const en: TranslationMessages = {
           invalid_request: 'The request was invalid.',
           sync_running: 'A {service} sync is running and will send the change.',
           mixed_category: 'Feeds of different accounts cannot share a category.',
+          changed_elsewhere:
+            'It was changed on another device or in the {service} web interface, so the {service} values are shown. “Retry sync” puts back your change from MrRSS; “Discard local change” keeps the current values.',
         },
       },
       manage: {

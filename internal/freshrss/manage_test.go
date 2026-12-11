@@ -307,3 +307,22 @@ func TestDeleteCategoryMovesItsFeedsToTheDefaultCategory(t *testing.T) {
 		t.Fatal("articles were lost")
 	}
 }
+
+func TestAFeedRemovedOnTheServerDropsItsUnsentEdit(t *testing.T) {
+	x := newEditFixture(t)
+	ctx := context.Background()
+	x.f.onEdit = func(*http.Request, *fakeReader) (int, string) { return 503, "" }
+	if _, err := x.s.EditFeed(ctx, x.feedID, FeedEditRequest{Title: ptr("Mine")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.s.client.Login(ctx); err != nil {
+		t.Fatal(err)
+	}
+	x.f.subs = []Subscription{{ID: "feed/9", URL: "https://other.example/rss"}}
+	if err := x.s.reconcileRemoteStates(ctx, x.f.subs); err != nil {
+		t.Fatal(err)
+	}
+	if x.remoteState(t) != database.ReaderFeedRemoved || len(x.queued(t)) != 0 {
+		t.Fatalf("state %q, queue %+v", x.remoteState(t), x.queued(t))
+	}
+}

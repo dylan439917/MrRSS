@@ -1,6 +1,7 @@
 package database
 
 import (
+	"MrRSS/internal/utils/redact"
 	"context"
 	"database/sql"
 	"fmt"
@@ -37,6 +38,7 @@ func (db *DB) ApplyReaderArticleStatus(ctx context.Context, id int64, value bool
 // successful time remains available when a subsequent attempt fails.
 func (db *DB) RecordReaderSync(ctx context.Context, provider string, finished time.Time, failure string) error {
 	timestamp := finished.Format(time.RFC3339Nano)
+	failure = redact.String(failure) // shown in Settings
 	if failure != "" {
 		_, err := db.ExecContext(ctx, `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?), (?, ?)`,
 			provider+"_last_sync_attempt", timestamp, provider+"_last_sync_error", failure)

@@ -165,22 +165,99 @@ func TestEditFeedWaitsForTheServerAndAppliesOnTheNextSync(t *testing.T) {
 	}
 }
 
-func TestAChangeMadeOnTheServerWinsOverAnUnsentEdit(t *testing.T) {
+// conflictFixture leaves an unsent rename "Mine" while the title is changed
+// to "Theirs" on the server, then pulls.
+func conflictFixture(t *testing.T) editFixture {
+	t.Helper()
 	x := newEditFixture(t)
 	x.f.onEdit = func(*http.Request, *fakeReader) (int, string) { return 503, "" }
 	if _, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Mine")}); err != nil {
 		t.Fatal(err)
 	}
-	// Meanwhile the title is changed in the FreshRSS web interface.
-	x.f.subs[0].Title = "Theirs"
+	x.f.subs[0].Title = "Theirs" // changed in the web interface or on another device
+	x.pull(t)
+	return x
+}
+
+func (x editFixture) pull(t *testing.T) {
+	t.Helper()
 	if _, err := x.s.createFeedsFromSubscriptions(context.Background(), x.f.subs); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAChangeMadeOnTheServerWinsAndIsShownAsAConflict(t *testing.T) {
+	x := conflictFixture(t)
 	if title, _ := x.local(t); title != "Theirs" {
 		t.Fatalf("local title %q, want the server's", title)
 	}
+	edits := x.queued(t)
+	if len(edits) != 1 || edits[0].State != database.ReaderOperationFailed || edits[0].LastError != database.ReaderEditChangedElsewhere {
+		t.Fatalf("the conflict must stay visible: %+v", edits)
+	}
+	// Later syncs neither send it nor show it again.
+	x.f.onEdit = editLikeFreshRSS
+	if _, err := x.s.pushPendingFeedEdits(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	x.pull(t)
+	if title, _ := x.local(t); title != "Theirs" || x.f.subs[0].Title != "Theirs" {
+		t.Fatalf("local %q, server %q: the conflict was resolved without the user", title, x.f.subs[0].Title)
+	}
+}
+
+func TestRetryingAConflictAppliesTheLocalValue(t *testing.T) {
+	x := conflictFixture(t)
+	x.f.onEdit = editLikeFreshRSS
+	out, err := x.s.RetryFeedEdit(context.Background(), x.feedID)
+	if err != nil || out.State != FeedSynced {
+		t.Fatalf("outcome %+v %v", out, err)
+	}
+	if title, _ := x.local(t); title != "Mine" || x.f.subs[0].Title != "Mine" || len(x.queued(t)) != 0 {
+		t.Fatalf("local %q, server %q, queue %d", title, x.f.subs[0].Title, len(x.queued(t)))
+	}
+}
+
+func TestDiscardingAConflictKeepsTheServerValue(t *testing.T) {
+	x := conflictFixture(t)
+	if err := x.s.DiscardFeedEdit(x.feedID); err != nil {
+		t.Fatal(err)
+	}
+	if title, _ := x.local(t); title != "Theirs" || len(x.queued(t)) != 0 {
+		t.Fatalf("local %q, queue %d", title, len(x.queued(t)))
+	}
+}
+
+func TestAConflictFollowsFurtherServerChanges(t *testing.T) {
+	x := conflictFixture(t)
+	x.f.subs[0].Title = "Theirs again"
+	x.pull(t)
+	if title, _ := x.local(t); title != "Theirs again" {
+		t.Fatalf("local %q", title)
+	}
+	if edits := x.queued(t); len(edits) != 1 || edits[0].BaseTitle != "Theirs again" {
+		t.Fatalf("base not updated: %+v", edits)
+	}
+	// The server reaching the local value settles it.
+	x.f.subs[0].Title = "Mine"
+	x.pull(t)
 	if len(x.queued(t)) != 0 {
-		t.Fatal("the overtaken edit must be dropped")
+		t.Fatal("an edit the server now matches must leave the queue")
+	}
+}
+
+func TestAPendingEditIsKeptWhileTheServerIsUnchanged(t *testing.T) {
+	x := newEditFixture(t)
+	x.f.onEdit = func(*http.Request, *fakeReader) (int, string) { return 503, "" }
+	if _, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Title: ptr("Mine")}); err != nil {
+		t.Fatal(err)
+	}
+	x.pull(t)
+	if title, _ := x.local(t); title != "Mine" {
+		t.Fatalf("local %q: a pull must not undo an unsent edit", title)
+	}
+	if edits := x.queued(t); len(edits) != 1 || edits[0].State != database.ReaderOperationPending {
+		t.Fatalf("queue %+v", edits)
 	}
 }
 

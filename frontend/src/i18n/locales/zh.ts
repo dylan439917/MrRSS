@@ -637,6 +637,8 @@ const zh: TranslationMessages = {
           invalid_request: '请求无效。',
           sync_running: '{service} 正在同步，会一并提交此修改。',
           mixed_category: '不同账户的订阅不能放在同一个分类中。',
+          changed_elsewhere:
+            '它在其他设备或 {service} 网页上被改过，现在显示的是 {service} 上的值。「重试同步」会改回你在 MrRSS 的修改，「放弃本地修改」则保留现在的值。',
         },
       },
       manage: {

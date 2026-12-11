@@ -451,10 +451,16 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 						break
 					}
 				}
-				keepTitle, keepCategory, settled := reconcileEdit(edit, sub.Title, serverCategory)
-				if settled {
+				keepTitle, keepCategory, result := reconcileEdit(edit, sub.Title, serverCategory)
+				switch result {
+				case editSettled:
 					if err := s.db.DeleteReaderFeedEdit(edit.ID); err != nil {
 						return feedsCreated, fmt.Errorf("settle feed edit: %w", err)
+					}
+				case editOverridden:
+					log.Printf("[Sync] Feed %d was changed on the server while an edit was unsent; showing the server's values", existingFeed.ID)
+					if err := s.db.MarkReaderFeedEditConflict(edit.ID, sub.Title, serverCategory); err != nil {
+						return feedsCreated, fmt.Errorf("record edit conflict: %w", err)
 					}
 				}
 				if keepTitle {
@@ -896,9 +902,7 @@ func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile b
 
 	// For each FreshRSS feed, check articles and sync differences
 	readIDs := make([]string, 0)
-	unreadIDs := make([]string, 0)
 	starIDs := make([]string, 0)
-	unstarIDs := make([]string, 0)
 
 	for _, feed := range freshRSSFeeds {
 		// Get all articles for this feed (increased limit from 1000 to 10000)
@@ -941,24 +945,18 @@ func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile b
 				identifier = article.FreshRSSItemID
 			}
 
-			// Check read status differences
-			remoteIsRead := remoteReadArticles[article.URL]
-			if article.IsRead && !remoteIsRead {
-				// Local is read, remote is not - push read status
+			// The server is authoritative. After a successful pull, local
+			// read or starred state the server lacks comes from local bulk
+			// actions and is sent; the server having read or starred state
+			// the local copy lacks means it changed after the pull (another
+			// device), and that is left for the next pull rather than undone.
+			// Explicit unread and unstar actions reach the server through the
+			// sync queue.
+			if article.IsRead && !remoteReadArticles[article.URL] {
 				readIDs = append(readIDs, identifier)
-			} else if !article.IsRead && remoteIsRead {
-				// Local is unread, remote is read - push unread status
-				unreadIDs = append(unreadIDs, identifier)
 			}
-
-			// Check starred status differences
-			remoteIsStarred := remoteStarredArticles[article.URL]
-			if article.IsFavorite && !remoteIsStarred {
-				// Local is starred, remote is not - push star status
+			if article.IsFavorite && !remoteStarredArticles[article.URL] {
 				starIDs = append(starIDs, identifier)
-			} else if !article.IsFavorite && remoteIsStarred {
-				// Local is unstarred, remote is starred - push unstar status
-				unstarIDs = append(unstarIDs, identifier)
 			}
 		}
 	}
@@ -974,16 +972,6 @@ func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile b
 		totalChanges += len(readIDs)
 	}
 
-	if len(unreadIDs) > 0 {
-		log.Printf("[Push] Marking %d articles as unread (local has unread, remote doesn't)", len(unreadIDs))
-		if err := s.client.MarkAsUnreadBatch(ctx, unreadIDs); err != nil {
-			log.Printf("[Push] ERROR marking as unread: %v", err)
-			return totalChanges, fmt.Errorf("mark unread batch: %w", err)
-		}
-		log.Printf("[Push] Successfully marked %d articles as unread", len(unreadIDs))
-		totalChanges += len(unreadIDs)
-	}
-
 	if len(starIDs) > 0 {
 		log.Printf("[Push] Starring %d articles (local has starred, remote doesn't)", len(starIDs))
 		if err := s.client.StarBatch(ctx, starIDs); err != nil {
@@ -992,16 +980,6 @@ func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile b
 		}
 		log.Printf("[Push] Successfully starred %d articles", len(starIDs))
 		totalChanges += len(starIDs)
-	}
-
-	if len(unstarIDs) > 0 {
-		log.Printf("[Push] Unstarring %d articles (local has unstarred, remote doesn't)", len(unstarIDs))
-		if err := s.client.UnstarBatch(ctx, unstarIDs); err != nil {
-			log.Printf("[Push] ERROR unstarring: %v", err)
-			return totalChanges, fmt.Errorf("unstar batch: %w", err)
-		}
-		log.Printf("[Push] Successfully unstarred %d articles", len(unstarIDs))
-		totalChanges += len(unstarIDs)
 	}
 
 	log.Printf("[Push] Total %d changes synced to server", totalChanges)

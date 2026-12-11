@@ -175,6 +175,15 @@ func (s *BidirectionalSyncService) reconcileRemoteStates(ctx context.Context, su
 		if err := s.db.SetReaderFeedRemoteState(s.provider, feed.ID, state); err != nil {
 			return err
 		}
+		if state == database.ReaderFeedRemoved {
+			// An edit of a subscription that no longer exists can never be sent.
+			if edit, err := s.db.GetReaderFeedEdit(s.provider, feed.ID); err == nil {
+				log.Printf("[Sync] Dropping the unsent edit of feed %d", feed.ID)
+				if err := s.db.DeleteReaderFeedEdit(edit.ID); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

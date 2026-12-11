@@ -193,6 +193,11 @@ describe('sync state in the sidebar', () => {
       'Unsubscribed on FreshRSS; its articles stay on this device',
     ],
     [{ remote_state: 'hidden' }, 'hidden', 'Hidden on FreshRSS'],
+    [
+      { sync_state: 'failed', sync_error: 'changed_elsewhere' },
+      'failed',
+      'Sync to FreshRSS failed. It was changed on another device or in the FreshRSS web interface, so the FreshRSS values are shown. “Retry sync” puts back your change from MrRSS; “Discard local change” keeps the current values.',
+    ],
   ] as const)('shows %o', (feed, kind, label) => {
     const wrapper = row(feed);
     const state = wrapper.get('[data-sync-state]');

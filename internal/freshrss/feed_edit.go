@@ -284,21 +284,35 @@ func (s *BidirectionalSyncService) DiscardFeedEdit(feedID int64) error {
 	return s.db.DeleteReaderFeedEdit(edit.ID)
 }
 
+// editReconciliation is what a pull does with an unsent edit.
+type editReconciliation int
+
+const (
+	editOpen       editReconciliation = iota // still to be sent
+	editSettled                              // the server has the edit's values
+	editOverridden                           // the server was changed elsewhere meanwhile
+)
+
 // reconcileEdit decides, during a pull, what to do with an unsent edit of a
-// synced feed: which local values to keep instead of the server's, and
-// whether the edit is settled (applied, or overtaken by a change made on the
-// server, which wins).
-func reconcileEdit(edit database.ReaderFeedEdit, serverTitle, serverCategory string) (keepTitle, keepCategory, settled bool) {
-	keepTitle = edit.SetTitle && serverTitle != edit.Title
-	keepCategory = edit.SetCategory && !sameCategory(serverCategory, edit.Category)
-	if (keepTitle && serverTitle != edit.BaseTitle) || (keepCategory && !sameCategory(serverCategory, edit.BaseCategory)) {
-		// Changed on the server since the edit was made: the server wins.
-		return false, false, true
+// synced feed and which local values to keep instead of the server's. A
+// change made on the server meanwhile is a conflict: the server's values are
+// shown and the edit waits for the user (retry applies it, discard drops it).
+func reconcileEdit(edit database.ReaderFeedEdit, serverTitle, serverCategory string) (keepTitle, keepCategory bool, result editReconciliation) {
+	titleDiffers := edit.SetTitle && serverTitle != edit.Title
+	categoryDiffers := edit.SetCategory && !sameCategory(serverCategory, edit.Category)
+	if !titleDiffers && !categoryDiffers {
+		return false, false, editSettled
 	}
-	if !keepTitle && !keepCategory {
-		return false, false, true // applied
+	changed := (edit.SetTitle && serverTitle != edit.BaseTitle) ||
+		(edit.SetCategory && !sameCategory(serverCategory, edit.BaseCategory))
+	if changed {
+		return false, false, editOverridden
 	}
-	return keepTitle, keepCategory, false
+	if edit.LastError == database.ReaderEditChangedElsewhere {
+		// An unresolved conflict keeps showing the server's values.
+		return false, false, editOpen
+	}
+	return titleDiffers, categoryDiffers, editOpen
 }
 
 // QueueFeedEdit records an edit and shows it locally without sending it; a
