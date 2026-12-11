@@ -16,6 +16,7 @@ import { useSidebarSort } from '@/composables/ui/useSidebarSort';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useSettings } from '@/composables/core/useSettings';
+import { isRSSHubAddress } from '@/utils/feedAddress';
 import FeedIcon from '@/components/common/FeedIcon.vue';
 import SettingInfo from '@/components/settings/base/SettingInfo.vue';
 import { serviceName, useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
@@ -112,7 +113,7 @@ function getFriendlyErrorMessage(error: string): string {
 }
 
 function isRSSHubFeed(feed: Feed): boolean {
-  return feed.url.startsWith('rsshub://');
+  return isRSSHubAddress(feed.url, settings.value.rsshub_endpoint);
 }
 
 function handleDragStart(event: Event) {

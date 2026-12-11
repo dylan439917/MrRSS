@@ -5408,7 +5408,7 @@
         },
         "/reader/subscriptions": {
             "post": {
-                "description": "Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists.",
+                "description": "Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists. An rsshub:// route is sent as the full address of the configured RSSHub instance, access key included (reasons rsshub_disabled, rsshub_route_not_found, rsshub_denied).",
                 "consumes": [
                     "application/json"
                 ],

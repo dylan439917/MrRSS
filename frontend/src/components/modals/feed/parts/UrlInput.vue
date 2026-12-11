@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { PhLinkSimple, PhArrowsLeftRight, PhWarning } from '@phosphor-icons/vue';
 import { useSettings } from '@/composables/core/useSettings';
 import { suggestRSSHubRoute, type RSSHubSuggestion } from '@/utils/rsshubSuggest';
+import { maskUrlSecrets } from '@/utils/feedAddress';
 
 interface Props {
   modelValue: string;
@@ -40,6 +41,11 @@ watch(
   (newValue) => {
     localValue.value = newValue;
   }
+);
+
+// A locked address is only shown, so its access key can be masked.
+const displayValue = computed(() =>
+  props.readonly ? maskUrlSecrets(localValue.value) : localValue.value
 );
 
 // Dynamic placeholder
@@ -102,7 +108,7 @@ function openRSSHubSettings() {
         aria-hidden="true"
       />
       <input
-        v-model="localValue"
+        :value="displayValue"
         :id="inputId"
         ref="input"
         type="text"

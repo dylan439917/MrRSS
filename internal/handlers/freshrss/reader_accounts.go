@@ -150,7 +150,7 @@ func readerError(err error) (reason, message string) {
 
 // HandleAddReaderSubscription subscribes on a reader account.
 // @Summary      Add a subscription to a reader account
-// @Description  Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists.
+// @Description  Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists. An rsshub:// route is sent as the full address of the configured RSSHub instance, access key included (reasons rsshub_disabled, rsshub_route_not_found, rsshub_denied).
 // @Tags         freshrss
 // @Accept       json
 // @Produce      json
@@ -176,11 +176,16 @@ func HandleAddReaderSubscription(h *core.Handler, w http.ResponseWriter, r *http
 		return
 	}
 	req.URL = strings.TrimSpace(req.URL)
-	parsed, err := url.Parse(req.URL)
 	if rsshub.IsRSSHubURL(req.URL) {
-		fail(w, http.StatusBadRequest, "rsshub_route", "RSSHub routes cannot be added to a reader account yet; use the full feed address")
-		return
+		// The server fetches the feed itself: give it the full address.
+		full, reason, message := rsshubFeedURL(h, req.URL)
+		if reason != "" {
+			fail(w, http.StatusBadRequest, reason, message)
+			return
+		}
+		req.URL = full
 	}
+	parsed, err := url.Parse(req.URL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		fail(w, http.StatusBadRequest, "invalid_url", "enter an http or https feed address")
 		return
@@ -238,6 +243,43 @@ func HandleAddReaderSubscription(h *core.Handler, w http.ResponseWriter, r *http
 		}
 		response.JSON(w, result)
 	}
+}
+
+// rsshubFeedURL turns an rsshub:// route into the address of the configured
+// RSSHub instance, access key included: a reader server stores and fetches
+// that address. The route is checked first when a key is configured (as for
+// local RSSHub feeds); a definite "not found" or "denied" stops here, while a
+// network failure is left to the server, which may reach RSSHub when this
+// device cannot.
+func rsshubFeedURL(h *core.Handler, address string) (full, reason, message string) {
+	route := strings.TrimLeft(strings.TrimSpace(rsshub.ExtractRoute(address)), "/")
+	if route == "" {
+		return "", "invalid_url", "an RSSHub route is required"
+	}
+	if enabled, _ := h.DB.GetSetting("rsshub_enabled"); enabled != "true" {
+		return "", "rsshub_disabled", "turn on RSSHub in Settings first"
+	}
+	endpoint, _ := h.DB.GetSetting("rsshub_endpoint")
+	if endpoint == "" {
+		endpoint = "https://rsshub.app"
+	}
+	if parsed, err := url.Parse(endpoint); err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", "rsshub_disabled", "the RSSHub address in Settings is not valid"
+	}
+	key, _ := h.DB.GetEncryptedSetting("rsshub_api_key")
+	client := rsshub.NewClient(endpoint, key)
+	if key != "" {
+		err := client.ValidateRoute(route)
+		switch {
+		case errors.Is(err, rsshub.ErrRouteNotFound):
+			return "", "rsshub_route_not_found", "RSSHub has no such route"
+		case errors.Is(err, rsshub.ErrAccessDenied):
+			return "", "rsshub_denied", "RSSHub refused the access key"
+		case err != nil:
+			log.Printf("[Reader] Checking the RSSHub route from this device failed; leaving it to the server: %v", err)
+		}
+	}
+	return client.BuildURL(route), "", ""
 }
 
 // How long after a subscription without articles to pull them again.

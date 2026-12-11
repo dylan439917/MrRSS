@@ -741,6 +741,8 @@ const en: TranslationMessages = {
         retry: 'Retry',
         remoteFetchNote:
           '{service} fetches this feed, so proxy and refresh settings are set on {service}.',
+        rsshubRemoteNote:
+          'The route is added to {service} as the full address of your RSSHub, access key included, and {service} fetches it. MrRSS hides the key wherever it shows the address.',
         add: 'Add to {service}',
         adding: 'Adding to {service}…',
         added: 'Added to {service}: {title} ({category})',
@@ -761,8 +763,11 @@ const en: TranslationMessages = {
           account_unavailable: 'This account is not enabled or its settings are incomplete.',
           invalid_request: 'The request was invalid.',
           invalid_url: 'Enter an http or https feed address.',
-          rsshub_route:
-            'RSSHub routes cannot be added to {service} yet. Enter the full feed address.',
+          rsshub_disabled:
+            'Turn on RSSHub and set its address in Settings first. Nothing was added.',
+          rsshub_route_not_found: 'RSSHub has no such route. Check the route; nothing was added.',
+          rsshub_denied:
+            'RSSHub refused the access key. Check the RSSHub key in Settings; nothing was added.',
           sync_running: 'A {service} sync is running. Try again in a moment.',
           network: 'MrRSS could not be reached. Nothing was added.',
         },

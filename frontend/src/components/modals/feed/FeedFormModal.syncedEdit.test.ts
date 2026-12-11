@@ -6,6 +6,7 @@ import en from '@/i18n/locales/en';
 import type { Feed } from '@/types/models';
 import FeedFormModal from './FeedFormModal.vue';
 import CategorySelector from './parts/CategorySelector.vue';
+import { setSettingsFromRawData } from '@/composables/core/useSettings';
 import SidebarFeed from '@/components/sidebar/SidebarFeed.vue';
 
 function json(body: unknown, status = 200) {
@@ -36,7 +37,8 @@ function mountEdit(
     json([
       { id: 'user/-/label/News', name: 'News' },
       { id: 'user/-/label/Tech', name: 'Tech' },
-    ])
+    ]),
+  feed: Feed = syncedFeed
 ) {
   const sent: Record<string, unknown>[] = [];
   vi.stubGlobal(
@@ -60,7 +62,7 @@ function mountEdit(
   const pinia = createPinia();
   setActivePinia(pinia);
   const wrapper = mount(FeedFormModal, {
-    props: { mode: 'edit', feed: syncedFeed },
+    props: { mode: 'edit', feed },
     attachTo: document.body,
     global: { plugins: [pinia, i18n()], stubs: { teleport: true, transition: false } },
   });
@@ -92,6 +94,21 @@ describe('editing a FreshRSS feed', () => {
     // The local name carries an account suffix; the server name is shown.
     expect(categories.props('categorySelection')).toBe('News');
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('masks an access key in the locked address but keeps the real one', async () => {
+    const keyed = 'https://hub.example:8444/twitter/user/x?key=s3cret';
+    const { wrapper, sent } = mountEdit(() => json({ sync_state: 'synced' }), undefined, {
+      ...syncedFeed,
+      url: keyed,
+    });
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>('input[inputmode="url"]');
+    expect(input.element.value).toBe('https://hub.example:8444/twitter/user/x?key=***');
+    expect(wrapper.html()).not.toContain('s3cret');
+    await save(wrapper);
+    expect(sent[0]).toMatchObject({ url: keyed });
     wrapper.unmount();
   });
 
@@ -193,5 +210,15 @@ describe('sync state in the sidebar', () => {
       expect(wrapper.find('[data-sync-state]').exists()).toBe(false);
       wrapper.unmount();
     }
+  });
+
+  it('marks feeds on the configured RSSHub instance as RSSHub feeds', () => {
+    setSettingsFromRawData({ rsshub_endpoint: 'https://hub.example:8444' });
+    const hub = row({ url: 'https://hub.example:8444/twitter/user/x?key=k' });
+    expect(hub.find('img[alt="RSSHub"]').exists()).toBe(true);
+    hub.unmount();
+    const other = row({ url: 'https://blog.example/rss' });
+    expect(other.find('img[alt="RSSHub"]').exists()).toBe(false);
+    other.unmount();
   });
 });

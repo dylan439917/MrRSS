@@ -614,9 +614,16 @@ const submitButtonText = computed(() => {
             v-model="url"
             :mode="mode"
             :is-invalid="isUrlInvalid"
-            :allow-rsshub="!isRemoteForm"
+            :allow-rsshub="!isRemoteEdit"
             :readonly="isRemoteEdit"
           />
+          <p
+            v-if="isRemoteAdd && url.trim().startsWith('rsshub://')"
+            class="text-xs text-text-tertiary"
+            data-testid="remote-rsshub-note"
+          >
+            {{ t('modal.feed.account.rsshubRemoteNote', { service: remoteServiceName }) }}
+          </p>
           <p v-if="isRemoteEdit" class="text-xs text-text-tertiary" data-testid="remote-url-note">
             {{ t('modal.feed.syncedEdit.urlLocked', { service: remoteServiceName }) }}
           </p>
@@ -632,7 +639,7 @@ const submitButtonText = computed(() => {
               {{ t('modal.feed.previewTitle') }}
             </button>
             <button
-              v-if="isRSSHubEnabled && !isRemoteForm"
+              v-if="isRSSHubEnabled && !isRemoteEdit"
               type="button"
               class="source-link"
               @click="insertRSSHubPrefix"

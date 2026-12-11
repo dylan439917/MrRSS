@@ -24,6 +24,8 @@ import type { SelectOption } from '@/types/select';
 import { useAppStore } from '@/stores/app';
 import { useFeedManagement } from '@/composables/feed/useFeedManagement';
 import { formatRelativeTime } from '@/utils/date';
+import { isRSSHubAddress, maskUrlSecrets } from '@/utils/feedAddress';
+import { useSettings } from '@/composables/core/useSettings';
 import BaseSelect from '@/components/common/BaseSelect.vue';
 import FeedIcon from '@/components/common/FeedIcon.vue';
 import { ButtonControl, SettingGroup } from '@/components/settings';
@@ -31,6 +33,7 @@ import BatchActionsDropdown from './BatchActionsDropdown.vue';
 import BatchTagSelectorModal from './BatchTagSelectorModal.vue';
 
 const store = useAppStore();
+const { settings } = useSettings();
 const { t, locale } = useI18n();
 const { addTagsToFeeds } = useFeedManagement();
 
@@ -156,7 +159,7 @@ function getFriendlyErrorMessage(error: string): string {
 function getFeedSource(feed: Feed): string {
   if (feed.type === 'email') return feed.email_address || t('modal.feed.email');
   if (feed.script_path) return feed.script_path;
-  return feed.url || feed.website_url || '';
+  return maskUrlSecrets(feed.url || feed.website_url || '');
 }
 
 function getFeedSourceTitle(feed: Feed): string {
@@ -170,7 +173,7 @@ function isXPathFeed(feed: Feed): boolean {
 }
 
 function isRSSHubFeed(feed: Feed): boolean {
-  return feed.url.startsWith('rsshub://');
+  return isRSSHubAddress(feed.url, settings.value.rsshub_endpoint);
 }
 
 function handleSortField(value: string | number) {

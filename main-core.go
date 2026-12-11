@@ -28,6 +28,7 @@ import (
 	"MrRSS/internal/translation"
 	"MrRSS/internal/utils/fileutil"
 	"MrRSS/internal/utils/httputil"
+	"MrRSS/internal/utils/redact"
 
 	httpSwagger "github.com/swaggo/http-swagger"
 )
@@ -100,11 +101,12 @@ func main() {
 	// In server mode, log to both stdout and file
 	f, err := os.OpenFile(logPath, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
 	if err != nil {
-		log.SetOutput(os.Stdout) // Fallback
+		log.SetOutput(redact.Writer(os.Stdout)) // Fallback
 	} else {
 		// Note: we don't close f here as it needs to stay open for logging
 		// It will be closed by OS on process exit
-		log.SetOutput(io.MultiWriter(os.Stdout, f))
+		// Access keys in feed addresses never reach the log.
+		log.SetOutput(redact.Writer(io.MultiWriter(os.Stdout, f)))
 	}
 
 	log.Println("Starting application in server mode...")

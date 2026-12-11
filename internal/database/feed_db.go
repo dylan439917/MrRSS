@@ -1,6 +1,7 @@
 package database
 
 import (
+	"MrRSS/internal/utils/redact"
 	"database/sql"
 	"fmt"
 	"time"
@@ -657,7 +658,8 @@ func (db *DB) UpdateFeedLink(id int64, link string) error {
 // UpdateFeedError updates a feed's error message.
 func (db *DB) UpdateFeedError(id int64, errorMsg string) error {
 	db.WaitForReady()
-	_, err := db.Exec("UPDATE feeds SET last_error = ? WHERE id = ?", errorMsg, id)
+	// Errors often quote the feed address, which can carry an access key.
+	_, err := db.Exec("UPDATE feeds SET last_error = ? WHERE id = ?", redact.String(errorMsg), id)
 	return err
 }
 

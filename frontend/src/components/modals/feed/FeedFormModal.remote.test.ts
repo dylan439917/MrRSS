@@ -137,6 +137,35 @@ describe('adding a subscription to a reader account', () => {
     wrapper.unmount();
   });
 
+  it('sends RSSHub routes to the account and says how they are stored', async () => {
+    const { wrapper, calls } = setup(() =>
+      json({ remote_id: 'feed/9', local_feed_id: 9, title: 'X', category: '', articles_loaded: 1 })
+    );
+    await flushPromises();
+    await wrapper.get('input[inputmode="url"]').setValue('rsshub://twitter/user/example');
+    expect(wrapper.get('[data-testid="remote-rsshub-note"]').text()).toContain(
+      'access key included'
+    );
+    await fillAndSubmit(wrapper, 'rsshub://twitter/user/example');
+    const request = calls.find((c) => c.url === '/api/reader/subscriptions');
+    expect(request?.body).toMatchObject({ url: 'rsshub://twitter/user/example' });
+    expect(wrapper.emitted('added')).toEqual([[9]]);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['rsshub_denied', 'RSSHub refused the access key'],
+    ['rsshub_route_not_found', 'RSSHub has no such route'],
+    ['rsshub_disabled', 'Turn on RSSHub'],
+  ])('explains %s', async (reason, text) => {
+    const { wrapper } = setup(() => json({ success: false, reason, message: 'x' }, 400));
+    await flushPromises();
+    await fillAndSubmit(wrapper, 'rsshub://twitter/user/example');
+    expect(wrapper.get('[role="alert"]').text()).toContain(text);
+    expect(wrapper.emitted('added')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('opens the existing subscription for a duplicate', async () => {
     const { wrapper } = setup(() =>
       json(
