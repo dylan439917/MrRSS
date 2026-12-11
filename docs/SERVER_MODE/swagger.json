@@ -5179,6 +5179,110 @@
                 }
             }
         },
+        "/reader/categories/delete": {
+            "post": {
+                "description": "Deletes the category on the reader account; its subscriptions move to the default category and keep their articles. Confirmed from the server.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Delete a synced category",
+                "parameters": [
+                    {
+                        "description": "Local category name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.CategoryOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/categories/rename": {
+            "post": {
+                "description": "Renames the category on the reader account and confirms it from the server. Renaming onto an existing category and renaming the default category are refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Rename a synced category",
+                "parameters": [
+                    {
+                        "description": "Local category name and new name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.CategoryOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
         "/reader/feed-edits/discard": {
             "post": {
                 "description": "Abandons an unsent title or category change of a synced feed and shows the server's values again.",
@@ -5244,6 +5348,57 @@
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/feeds/unsubscribe": {
+            "post": {
+                "description": "Unsubscribes on the reader account (FreshRSS deletes the feed's articles there), confirms it from the subscription list and OPML export, then deletes the local copy. Nothing changes when the server cannot confirm.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Unsubscribe a synced feed",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Local feed ID",
+                        "name": "feed_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
                         "schema": {
                             "$ref": "#/definitions/feed.syncedFeedFailure"
                         }
@@ -7632,6 +7787,17 @@
                 }
             }
         },
+        "feed.syncedCategoryRequest": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "feed.syncedFeedFailure": {
             "type": "object",
             "properties": {
@@ -7643,6 +7809,19 @@
                 },
                 "success": {
                     "type": "boolean"
+                }
+            }
+        },
+        "freshrss.CategoryOutcome": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "description": "Category is the category's new local name; empty after a deletion.",
+                    "type": "string"
+                },
+                "moved": {
+                    "description": "Moved counts subscriptions moved to the default category by a deletion.",
+                    "type": "integer"
                 }
             }
         },
@@ -8113,6 +8292,10 @@
                 "refresh_interval": {
                     "description": "Custom refresh interval in minutes (0 = use global, -1 = intelligent, -2 = never, \u003e0 = custom minutes)",
                     "type": "integer"
+                },
+                "remote_state": {
+                    "description": "RemoteState is \"hidden\" or \"removed\" when the feed left the server's\nsubscription list; computed, not stored in the feeds table.",
+                    "type": "string"
                 },
                 "script_path": {
                     "description": "Path to custom script for fetching feed",

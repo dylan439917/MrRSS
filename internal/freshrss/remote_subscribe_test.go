@@ -25,6 +25,11 @@ type fakeReader struct {
 	onEdit    func(r *http.Request, f *fakeReader) (status int, body string)
 	deleted   []string
 	subscribe int
+	// hidden are subscribed but left out of the list, like FreshRSS's
+	// hidden priority; the OPML export still has them.
+	hidden []Subscription
+	// exportStatus, when set, fails the OPML export.
+	exportStatus int
 }
 
 func (f *fakeReader) addFolder(name string) {
@@ -93,7 +98,41 @@ func (f *fakeReader) handler(t *testing.T) http.Handler {
 				}
 			}
 			f.folders = kept
+			for i := range f.subs {
+				if subscriptionCategory(f.subs[i]) == name {
+					f.subs[i].Categories = []Category{{ID: folderID("Uncategorized"), Label: "Uncategorized"}}
+				}
+			}
 			fmt.Fprint(w, "OK")
+		case path == "/reader/api/0/rename-tag":
+			from, to := folderName(r.PostForm.Get("s")), folderName(r.PostForm.Get("dest"))
+			exists := false
+			for _, folder := range f.folders {
+				exists = exists || folder == to
+			}
+			if !exists { // FreshRSS ignores a rename onto an existing name
+				for i, folder := range f.folders {
+					if folder == from {
+						f.folders[i] = to
+					}
+				}
+				for i := range f.subs {
+					if subscriptionCategory(f.subs[i]) == from {
+						f.subs[i].Categories = []Category{{ID: folderID(to), Label: to}}
+					}
+				}
+			}
+			fmt.Fprint(w, "OK")
+		case path == "/reader/api/0/subscription/export":
+			if f.exportStatus != 0 {
+				w.WriteHeader(f.exportStatus)
+				return
+			}
+			fmt.Fprint(w, `<?xml version="1.0"?><opml version="2.0"><body><outline text="All">`)
+			for _, sub := range append(append([]Subscription{}, f.subs...), f.hidden...) {
+				fmt.Fprintf(w, `<outline text="x" type="rss" xmlUrl="%s"/>`, sub.URL)
+			}
+			fmt.Fprint(w, `</outline></body></opml>`)
 		case strings.HasPrefix(path, "/reader/api/0/stream/contents"):
 			fmt.Fprint(w, `{"items":[]}`)
 		default:

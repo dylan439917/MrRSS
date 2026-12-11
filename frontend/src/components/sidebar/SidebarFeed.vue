@@ -7,6 +7,8 @@ import {
   PhLock,
   PhPushPin,
   PhCloudArrowUp,
+  PhCloudSlash,
+  PhEyeClosed,
   PhSpinner,
 } from '@phosphor-icons/vue';
 import type { Feed } from '@/types/models';
@@ -50,6 +52,9 @@ const syncStatus = computed(() => {
   const feed = props.feed;
   if (!feed.is_freshrss_source) return null;
   const service = serviceName(feed);
+  if (feed.remote_state === 'removed') {
+    return { kind: 'removed', label: t('modal.feed.manage.removedRemotely', { service }) };
+  }
   if (syncedEdits.isSyncing(feed.id)) {
     return { kind: 'syncing', label: t('modal.feed.syncedEdit.state.syncing', { service }) };
   }
@@ -62,6 +67,9 @@ const syncStatus = computed(() => {
       kind: 'failed',
       label: `${t('modal.feed.syncedEdit.state.failed', { service })} ${reason}`,
     };
+  }
+  if (feed.remote_state === 'hidden') {
+    return { kind: 'hidden', label: t('modal.feed.manage.hiddenRemotely', { service }) };
   }
   return null;
 });
@@ -162,6 +170,8 @@ function handleDragEnd() {
     >
       <PhSpinner v-if="syncStatus.kind === 'syncing'" :size="14" class="animate-spin" />
       <PhCloudArrowUp v-else-if="syncStatus.kind === 'pending'" :size="15" />
+      <PhCloudSlash v-else-if="syncStatus.kind === 'removed'" :size="15" />
+      <PhEyeClosed v-else-if="syncStatus.kind === 'hidden'" :size="15" />
       <PhWarningCircle v-else :size="15" weight="fill" />
     </span>
 
@@ -211,7 +221,8 @@ function handleDragEnd() {
   color: var(--text-tertiary);
 }
 
-.feed-sync-state--failed {
+.feed-sync-state--failed,
+.feed-sync-state--removed {
   color: var(--overlay-danger, #d33);
 }
 

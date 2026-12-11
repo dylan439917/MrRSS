@@ -999,6 +999,24 @@ Account categories
 Parameters:
   - `account` (query, required): Account ID (freshrss)
 
+### `POST /reader/categories/delete`
+
+Delete a synced category
+
+Parameters:
+  - `request` (body, required): Local category name
+
+Request body: see the Swagger schema for full field details.
+
+### `POST /reader/categories/rename`
+
+Rename a synced category
+
+Parameters:
+  - `request` (body, required): Local category name and new name
+
+Request body: see the Swagger schema for full field details.
+
 ### `POST /reader/feed-edits/discard`
 
 Discard a feed edit
@@ -1009,6 +1027,13 @@ Parameters:
 ### `POST /reader/feed-edits/retry`
 
 Retry a feed edit
+
+Parameters:
+  - `feed_id` (query, required): Local feed ID
+
+### `POST /reader/feeds/unsubscribe`
+
+Unsubscribe a synced feed
 
 Parameters:
   - `feed_id` (query, required): Local feed ID

@@ -206,5 +206,8 @@ func applyAdditionalMigrations(db *DB) error {
 	if err := migrateReaderOperations(db.DB); err != nil {
 		return err
 	}
+	if err := migrateReaderFeedStates(db.DB); err != nil {
+		return err
+	}
 	return migrateArticleIdentity(db.DB)
 }

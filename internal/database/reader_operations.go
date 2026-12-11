@@ -204,10 +204,26 @@ func (db *DB) DeleteReaderFeedEdit(id int64) error {
 	return err
 }
 
-// DeleteReaderFeedEditsForFeed forgets every queued change of a feed, for
-// example when the feed itself is removed.
+// DeleteReaderFeedEditsForFeed forgets every queued change and the remote
+// state of a feed, for example when the feed itself is removed.
 func (db *DB) DeleteReaderFeedEditsForFeed(feedID int64) error {
 	db.WaitForReady()
-	_, err := db.Exec(`DELETE FROM reader_operation_queue WHERE feed_id = ?`, feedID)
+	if _, err := db.Exec(`DELETE FROM reader_operation_queue WHERE feed_id = ?`, feedID); err != nil {
+		return err
+	}
+	_, err := db.Exec(`DELETE FROM reader_feed_remote_state WHERE feed_id = ?`, feedID)
 	return err
+}
+
+// RenameReaderEditCategory points queued edits at a server category's new
+// name; an empty name is the default category (the category was deleted).
+func (db *DB) RenameReaderEditCategory(provider, from, to string) error {
+	db.WaitForReady()
+	if _, err := db.Exec(`UPDATE reader_operation_queue SET category = ? WHERE provider = ? AND set_category = 1 AND category = ?`, to, provider, from); err != nil {
+		return fmt.Errorf("rename category of queued edits: %w", err)
+	}
+	if _, err := db.Exec(`UPDATE reader_operation_queue SET base_category = ? WHERE provider = ? AND base_category = ?`, to, provider, from); err != nil {
+		return fmt.Errorf("rename base category of queued edits: %w", err)
+	}
+	return nil
 }

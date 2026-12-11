@@ -15,6 +15,11 @@ export interface FeedEditOutcome {
 // Feeds whose change is being sent right now; shared by the sidebar rows.
 const syncingFeeds = reactive(new Set<number>());
 
+/** Server name of a synced feed's local category (without the account suffix). */
+export function serverCategoryName(local: string): string {
+  return local.replace(/ \((?:FreshRSS|Miniflux)(?: \d+)?\)$/, '');
+}
+
 export function serviceName(feed: Pick<Feed, 'sync_provider'>): string {
   return feed.sync_provider === 'miniflux' ? 'Miniflux' : 'FreshRSS';
 }

@@ -205,6 +205,10 @@ func (s *BidirectionalSyncService) pullFromServer(ctx context.Context) (int, err
 	if err != nil {
 		return total, fmt.Errorf("save subscriptions: %w", err)
 	}
+	if err := s.reconcileRemoteStates(ctx, subscriptions); err != nil {
+		// Marks wait for the next sync; nothing is deleted either way.
+		log.Printf("[Sync] Checking subscriptions missing from the server list: %v", err)
+	}
 	// Keep fetching healthy feeds when one feed fails. Retain the first failure
 	// so even a large account produces a bounded error.
 	var firstErr error
@@ -570,7 +574,7 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 	// FreshRSS leaves out feeds set to the "hidden" priority, and a truncated
 	// or failed response looks the same. Deleting the local copy would also
 	// delete its articles, favorites and reading history, so keep it. Removals
-	// are only applied once they can be confirmed (see the audit plan).
+	// are recorded, not applied, by reconcileRemoteStates after the pull.
 	remoteIDs := make(map[string]bool, len(subscriptions))
 	remoteFeedURLs := make(map[string]bool, len(subscriptions))
 	for _, sub := range subscriptions {

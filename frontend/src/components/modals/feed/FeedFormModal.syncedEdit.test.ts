@@ -170,6 +170,12 @@ describe('sync state in the sidebar', () => {
       'failed',
       'Sync to FreshRSS failed. FreshRSS refused the change.',
     ],
+    [
+      { remote_state: 'removed', sync_state: 'pending' },
+      'removed',
+      'Unsubscribed on FreshRSS; its articles stay on this device',
+    ],
+    [{ remote_state: 'hidden' }, 'hidden', 'Hidden on FreshRSS'],
   ] as const)('shows %o', (feed, kind, label) => {
     const wrapper = row(feed);
     const state = wrapper.get('[data-sync-state]');

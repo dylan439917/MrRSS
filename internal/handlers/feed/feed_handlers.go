@@ -38,6 +38,11 @@ func HandleFeeds(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err, http.StatusInternalServerError)
 		return
 	}
+	remoteStates, err := h.DB.ReaderFeedRemoteStates("")
+	if err != nil {
+		response.Error(w, err, http.StatusInternalServerError)
+		return
+	}
 	editState := make(map[int64]database.ReaderFeedEdit, len(edits))
 	for _, edit := range edits {
 		editState[edit.FeedID] = edit
@@ -51,6 +56,7 @@ func HandleFeeds(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 		} else if feeds[i].IsFreshRSSSource {
 			feeds[i].SyncState = "synced"
 		}
+		feeds[i].RemoteState = remoteStates[feeds[i].ID]
 		tags, _ := h.DB.GetFeedTags(feeds[i].ID)
 		feeds[i].Tags = tags
 		// Clear sensitive password fields before sending to frontend

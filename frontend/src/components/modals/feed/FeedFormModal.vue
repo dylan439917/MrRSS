@@ -21,12 +21,7 @@ import FeedContentOptions from './parts/FeedContentOptions.vue';
 import AdvancedSettings from './parts/AdvancedSettings.vue';
 import AccountSelector from './parts/AccountSelector.vue';
 import { useReaderAccounts } from '@/composables/feed/useReaderAccounts';
-import { useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
-
-/** Server name of a synced feed's local category (without the account suffix). */
-function serverCategoryName(local: string): string {
-  return local.replace(/ \((?:FreshRSS|Miniflux)(?: \d+)?\)$/, '');
-}
+import { serverCategoryName, useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
 import { useAppStore } from '@/stores/app';
 
 interface Props {

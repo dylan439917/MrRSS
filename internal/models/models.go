@@ -50,6 +50,9 @@ type Feed struct {
 	// synced, pending or failed. Computed, not stored in the feeds table.
 	SyncState string `json:"sync_state,omitempty"`
 	SyncError string `json:"sync_error,omitempty"`
+	// RemoteState is "hidden" or "removed" when the feed left the server's
+	// subscription list; computed, not stored in the feeds table.
+	RemoteState string `json:"remote_state,omitempty"`
 	// Statistics
 	LatestArticleTime *time.Time `json:"latest_article_time,omitempty"` // Latest article publish time
 	ArticlesPerMonth  float64    `json:"articles_per_month,omitempty"`  // Average articles per month (last 90 days / 3)

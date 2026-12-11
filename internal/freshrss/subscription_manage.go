@@ -3,6 +3,7 @@ package freshrss
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -192,4 +193,67 @@ func (c *Client) EditSubscription(ctx context.Context, edit SubscriptionEdit) er
 		}
 	}
 	return c.postWrite(ctx, "/reader/api/0/subscription/edit", form)
+}
+
+// RenameFolder renames a category. FreshRSS answers "OK" without renaming
+// when the new name is taken, so callers must read the result back.
+func (c *Client) RenameFolder(ctx context.Context, from, to string) error {
+	if from == "" || to == "" {
+		return fmt.Errorf("category names are required")
+	}
+	form := url.Values{}
+	form.Set("s", folderID(from))
+	form.Set("dest", folderID(to))
+	return c.postWrite(ctx, "/reader/api/0/rename-tag", form)
+}
+
+// ExportedFeedURLs returns the feed addresses in the server's OPML export.
+// Unlike the subscription list, the export includes feeds FreshRSS hides, so
+// a feed missing from both is no longer subscribed. Anything but a complete
+// OPML document is an error.
+func (c *Client) ExportedFeedURLs(ctx context.Context) ([]string, error) {
+	if c.authToken == "" {
+		return nil, fmt.Errorf("not authenticated")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/reader/api/0/subscription/export", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "GoogleLogin auth="+c.authToken)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("export request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("export request failed with status %d", resp.StatusCode)
+	}
+	type outline struct {
+		XMLURL   string    `xml:"xmlUrl,attr"`
+		Outlines []outline `xml:"outline"`
+	}
+	var doc struct {
+		XMLName xml.Name `xml:"opml"`
+		Body    *struct {
+			Outlines []outline `xml:"outline"`
+		} `xml:"body"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&doc); err != nil {
+		return nil, fmt.Errorf("decode export: %w", err)
+	}
+	if doc.Body == nil {
+		return nil, fmt.Errorf("the export has no body")
+	}
+	urls := []string{}
+	var walk func([]outline)
+	walk = func(items []outline) {
+		for _, item := range items {
+			if item.XMLURL != "" {
+				urls = append(urls, item.XMLURL)
+			}
+			walk(item.Outlines)
+		}
+	}
+	walk(doc.Body.Outlines)
+	return urls, nil
 }

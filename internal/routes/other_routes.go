@@ -86,4 +86,7 @@ func registerOtherRoutes(mux *http.ServeMux, h *core.Handler) {
 	mux.HandleFunc("/api/reader/subscriptions", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleAddReaderSubscription(h, w, r) })
 	mux.HandleFunc("/api/reader/feed-edits/retry", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleRetrySyncedFeedEdit(h, w, r) })
 	mux.HandleFunc("/api/reader/feed-edits/discard", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleDiscardSyncedFeedEdit(h, w, r) })
+	mux.HandleFunc("/api/reader/feeds/unsubscribe", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleUnsubscribeSyncedFeed(h, w, r) })
+	mux.HandleFunc("/api/reader/categories/rename", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleRenameSyncedCategory(h, w, r) })
+	mux.HandleFunc("/api/reader/categories/delete", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleDeleteSyncedCategory(h, w, r) })
 }

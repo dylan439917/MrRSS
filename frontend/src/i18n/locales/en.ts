@@ -676,6 +676,56 @@ const en: TranslationMessages = {
           mixed_category: 'Feeds of different accounts cannot share a category.',
         },
       },
+      manage: {
+        unsubscribe: 'Unsubscribe',
+        unsubscribeTitle: 'Unsubscribe on {service}?',
+        unsubscribeMessage:
+          '“{name}” will be unsubscribed on {service}. {service} deletes its articles and favorites on the server, and other devices (such as Fiery Feeds) stop showing it. The subscription and its articles on this device are deleted too. This cannot be undone.',
+        unsubscribing: 'Unsubscribing on {service}…',
+        unsubscribed: 'Unsubscribed from “{name}” on {service}',
+        unsubscribeFailed: 'Not unsubscribed: {reason}',
+        removedRemotely: 'Unsubscribed on {service}; its articles stay on this device',
+        hiddenRemotely: 'Hidden on {service}',
+        forget: 'Remove from MrRSS',
+        forgetTitle: 'Remove from MrRSS?',
+        forgetMessage:
+          '“{name}” was unsubscribed on {service}. The subscription and its articles on this device, favorites included, will be deleted.',
+        forgotten: 'Removed from MrRSS',
+        forgetFailed: 'Could not remove this subscription',
+        renameCategory: 'Rename category',
+        renameCategoryMessage: 'The new name is saved on {service}; other devices see it too.',
+        renamed: 'Renamed the category to “{name}” on {service}',
+        renameFailed: 'Category not renamed: {reason}',
+        deleteCategory: 'Delete category',
+        deleteCategoryTitle: 'Delete the category “{name}” on {service}?',
+        deleteCategoryMessage:
+          'The category is deleted on {service}, and other devices see the change. Its {count} subscriptions move to the default category (Uncategorized) and keep their articles.',
+        deleted:
+          'Deleted the category on {service}; {count} subscriptions moved to the default category',
+        deleteFailed: 'Category not deleted: {reason}',
+        reasons: {
+          rejected: '{service} refused the change.',
+          not_applied: '{service} answered, but the change did not take effect.',
+          not_found: 'The category was not found on {service}. Sync first.',
+          unreachable: 'Could not reach {service}. Nothing changed here.',
+          timeout:
+            '{service} did not answer in time. Nothing changed here; the next sync checks the result.',
+          login_failed: 'Could not sign in to {service}. Check the API password in Settings.',
+          account_unsupported: 'This account cannot be managed yet.',
+          account_unavailable: 'This account is turned off or not fully set up.',
+          invalid_request: 'The request was not valid.',
+          network: 'Could not reach MrRSS.',
+          sync_running: '{service} is syncing. Try again in a moment.',
+          mixed_category: 'This category holds subscriptions of another account.',
+          not_synced: 'This subscription is not synced with {service}.',
+          out_of_sync:
+            'The category’s subscriptions are in different categories on {service}. Sync first.',
+          default_category: 'The default category of {service} cannot be renamed or deleted.',
+          category_exists:
+            '{service} already has a category with this name. To merge, drag the subscriptions into it.',
+          invalid_name: 'Enter a category name.',
+        },
+      },
       account: {
         label: 'Subscribe in',
         local: 'MrRSS (this device)',
