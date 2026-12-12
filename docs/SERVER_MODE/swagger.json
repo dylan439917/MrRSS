@@ -5112,6 +5112,352 @@
                 }
             }
         },
+        "/reader/accounts": {
+            "get": {
+                "description": "The local library and each enabled reader account, with whether subscriptions can be added to it. The first entry is the default choice.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Subscription accounts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/freshrss.ReaderAccount"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/categories": {
+            "get": {
+                "description": "Categories of a reader account, read from the server, including empty ones. Article labels are not included.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Account categories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Account ID (freshrss)",
+                        "name": "account",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/freshrss.Folder"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Unknown or disabled account (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "The server could not be reached or refused the credentials (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/categories/delete": {
+            "post": {
+                "description": "Deletes the category on the reader account; its subscriptions move to the default category and keep their articles. Confirmed from the server.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Delete a synced category",
+                "parameters": [
+                    {
+                        "description": "Local category name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.CategoryOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/categories/rename": {
+            "post": {
+                "description": "Renames the category on the reader account and confirms it from the server. Renaming onto an existing category and renaming the default category are refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Rename a synced category",
+                "parameters": [
+                    {
+                        "description": "Local category name and new name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.CategoryOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/feed-edits/discard": {
+            "post": {
+                "description": "Abandons an unsent title or category change of a synced feed and shows the server's values again.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Discard a feed edit",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Local feed ID",
+                        "name": "feed_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.FeedEditOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/feed-edits/retry": {
+            "post": {
+                "description": "Sends the title or category change of a synced feed to its reader account again and confirms it from the server.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Retry a feed edit",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Local feed ID",
+                        "name": "feed_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.FeedEditOutcome"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/feeds/unsubscribe": {
+            "post": {
+                "description": "Unsubscribes on the reader account (FreshRSS deletes the feed's articles there), confirms it from the subscription list and OPML export, then deletes the local copy. Nothing changes when the server cannot confirm.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Unsubscribe a synced feed",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Local feed ID",
+                        "name": "feed_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "boolean"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/feed.syncedFeedFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/reader/subscriptions": {
+            "post": {
+                "description": "Subscribes on the server, reads the subscription list back to confirm it, and saves the subscription locally with the server's ID. Success is reported only for a subscription the server lists. An rsshub:// route is sent as the full address of the configured RSSHub instance, access key included (reasons rsshub_disabled, rsshub_route_not_found, rsshub_denied).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "freshrss"
+                ],
+                "summary": "Add a subscription to a reader account",
+                "parameters": [
+                    {
+                        "description": "Subscription (account, url, title, category)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.RemoteSubscriptionResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or account (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Already subscribed (existing_remote_id, existing_local_feed_id)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.RemoteSubscriptionResult"
+                        }
+                    },
+                    "502": {
+                        "description": "The server rejected or did not confirm the subscription (reason)",
+                        "schema": {
+                            "$ref": "#/definitions/freshrss.readerFailure"
+                        }
+                    }
+                }
+            }
+        },
         "/refresh": {
             "post": {
                 "description": "Trigger a background refresh of all feeds",
@@ -7441,6 +7787,158 @@
                 }
             }
         },
+        "feed.syncedCategoryRequest": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "feed.syncedFeedFailure": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "freshrss.CategoryOutcome": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "description": "Category is the category's new local name; empty after a deletion.",
+                    "type": "string"
+                },
+                "default_category": {
+                    "description": "DefaultCategory is the server's name of the default category the\nsubscriptions moved to (\"未分类\" on a Chinese account).",
+                    "type": "string"
+                },
+                "moved": {
+                    "description": "Moved counts subscriptions moved to the default category by a deletion.",
+                    "type": "integer"
+                }
+            }
+        },
+        "freshrss.FeedEditOutcome": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason explains a pending or failed edit: rejected, not_applied,\nnot_found, unreachable, timeout, login_failed.",
+                    "type": "string"
+                },
+                "sync_state": {
+                    "$ref": "#/definitions/freshrss.FeedSyncState"
+                }
+            }
+        },
+        "freshrss.FeedSyncState": {
+            "type": "string",
+            "enum": [
+                "synced",
+                "pending",
+                "failed"
+            ],
+            "x-enum-varnames": [
+                "FeedSynced",
+                "FeedPending",
+                "FeedFailed"
+            ]
+        },
+        "freshrss.Folder": {
+            "type": "object",
+            "properties": {
+                "default": {
+                    "description": "Default marks the server's default category, named in the account's\nlanguage (\"未分类\" in Chinese).",
+                    "type": "boolean"
+                },
+                "id": {
+                    "description": "user/-/label/\u003cname\u003e",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "\u003cname\u003e",
+                    "type": "string"
+                }
+            }
+        },
+        "freshrss.ReaderAccount": {
+            "type": "object",
+            "properties": {
+                "can_subscribe": {
+                    "description": "CanSubscribe is true where adding subscriptions has been verified.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "description": "\"local\", \"freshrss\" or \"miniflux\"",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "same values",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name identifies the account to the user: username and server host.",
+                    "type": "string"
+                }
+            }
+        },
+        "freshrss.RemoteSubscriptionResult": {
+            "type": "object",
+            "properties": {
+                "articles_loaded": {
+                    "type": "integer"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "existing_local_feed_id": {
+                    "type": "integer"
+                },
+                "existing_remote_id": {
+                    "description": "Existing* describe the subscription found when ErrAlreadySubscribed.",
+                    "type": "string"
+                },
+                "local_feed_id": {
+                    "type": "integer"
+                },
+                "remote_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "warning": {
+                    "type": "string"
+                }
+            }
+        },
+        "freshrss.readerFailure": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
         "handlers.ProfileRequest": {
             "type": "object",
             "properties": {
@@ -7760,6 +8258,10 @@
                     "description": "New field",
                     "type": "string"
                 },
+                "in_default_category": {
+                    "description": "InDefaultCategory is set for a synced feed in the server's default\ncategory, whatever its name in the account's language; computed.",
+                    "type": "boolean"
+                },
                 "is_freshrss_source": {
                     "description": "FreshRSS integration",
                     "type": "boolean"
@@ -7803,11 +8305,22 @@
                     "description": "Custom refresh interval in minutes (0 = use global, -1 = intelligent, -2 = never, \u003e0 = custom minutes)",
                     "type": "integer"
                 },
+                "remote_state": {
+                    "description": "RemoteState is \"hidden\" or \"removed\" when the feed left the server's\nsubscription list; computed, not stored in the feeds table.",
+                    "type": "string"
+                },
                 "script_path": {
                     "description": "Path to custom script for fetching feed",
                     "type": "string"
                 },
+                "sync_error": {
+                    "type": "string"
+                },
                 "sync_provider": {
+                    "type": "string"
+                },
+                "sync_state": {
+                    "description": "SyncState and SyncError describe unsent changes of a synced feed:\nsynced, pending or failed. Computed, not stored in the feeds table.",
                     "type": "string"
                 },
                 "tags": {

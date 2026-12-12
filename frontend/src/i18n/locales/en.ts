@@ -635,6 +635,146 @@ const en: TranslationMessages = {
       startDiscovery: 'Start discovery',
     },
     feed: {
+      feedUrlPlaceholder: 'https://example.com/feed.xml',
+      syncedEdit: {
+        save: 'Save and sync to {service}',
+        saving: 'Syncing to {service}…',
+        offlineHint:
+          'Your changes are saved here first and sent to {service} once it can be reached.',
+        urlLocked:
+          '{service} cannot change a subscription’s address. To use another address, unsubscribe and add it again.',
+        synced: 'Saved and synced to {service}',
+        pending: 'Saved here. It is sent to {service} once {service} can be reached.',
+        failed: '{service} did not apply the change. {reason}',
+        retry: 'Retry sync',
+        discard: 'Discard local change',
+        discardTitle: 'Discard local change?',
+        discardMessage: 'The title and category from {service} are shown again.',
+        discarded: 'Local change discarded',
+        discardFailed: 'Could not discard the change',
+        retryFailed: 'Could not retry the sync',
+        syncRunning: 'A {service} sync is running and will send the change.',
+        state: {
+          syncing: 'Syncing to {service}',
+          pending: 'Waiting to sync to {service}',
+          failed: 'Sync to {service} failed.',
+        },
+        reasons: {
+          rejected: '{service} refused the change.',
+          not_applied: '{service} answered, but the change was not made.',
+          not_found: 'The subscription is no longer in {service}.',
+          unreachable: '{service} could not be reached.',
+          timeout: '{service} did not answer in time.',
+          login_failed: 'Signing in to {service} failed. Check the API password in Settings.',
+          url_change_unsupported:
+            '{service} cannot change a subscription’s address. Unsubscribe and add the new address instead.',
+          account_unsupported: 'Feeds of this account cannot be edited yet.',
+          account_unavailable: 'The account is not enabled or its settings are incomplete.',
+          invalid_edit: 'The change is not valid; a title is required.',
+          invalid_request: 'The request was invalid.',
+          sync_running: 'A {service} sync is running and will send the change.',
+          mixed_category: 'Feeds of different accounts cannot share a category.',
+          changed_elsewhere:
+            'It was changed on another device or in the {service} web interface, so the {service} values are shown. “Retry sync” puts back your change from MrRSS; “Discard local change” keeps the current values.',
+        },
+      },
+      manage: {
+        unsubscribe: 'Unsubscribe',
+        unsubscribeTitle: 'Unsubscribe on {service}?',
+        unsubscribeMessage:
+          '“{name}” will be unsubscribed on {service}. {service} deletes its articles and favorites on the server, and other devices (such as Fiery Feeds) stop showing it. The subscription and its articles on this device are deleted too. This cannot be undone.',
+        unsubscribing: 'Unsubscribing on {service}…',
+        unsubscribed: 'Unsubscribed from “{name}” on {service}',
+        unsubscribeFailed: 'Not unsubscribed: {reason}',
+        removedRemotely: 'Unsubscribed on {service}; its articles stay on this device',
+        hiddenRemotely: 'Hidden on {service}',
+        forget: 'Remove from MrRSS',
+        forgetTitle: 'Remove from MrRSS?',
+        forgetMessage:
+          '“{name}” was unsubscribed on {service}. The subscription and its articles on this device, favorites included, will be deleted.',
+        forgotten: 'Removed from MrRSS',
+        forgetFailed: 'Could not remove this subscription',
+        renameCategory: 'Rename category',
+        renameCategoryMessage: 'The new name is saved on {service}; other devices see it too.',
+        renamed: 'Renamed the category to “{name}” on {service}',
+        renameFailed: 'Category not renamed: {reason}',
+        deleteCategory: 'Delete category',
+        deleteCategoryTitle: 'Delete the category “{name}” on {service}?',
+        deleteCategoryMessage:
+          'The category is deleted on {service}, and other devices see the change. Its {count} subscriptions move to the {service} default category and keep their articles.',
+        deleted: 'Deleted the category on {service}; {count} subscriptions moved to “{category}”',
+        defaultCategory: 'the default category',
+        deleteFailed: 'Category not deleted: {reason}',
+        reasons: {
+          rejected: '{service} refused the change.',
+          not_applied: '{service} answered, but the change did not take effect.',
+          not_found: 'The category was not found on {service}. Sync first.',
+          unreachable: 'Could not reach {service}. Nothing changed here.',
+          timeout:
+            '{service} did not answer in time. Nothing changed here; the next sync checks the result.',
+          login_failed: 'Could not sign in to {service}. Check the API password in Settings.',
+          account_unsupported: 'This account cannot be managed yet.',
+          account_unavailable: 'This account is turned off or not fully set up.',
+          invalid_request: 'The request was not valid.',
+          network: 'Could not reach MrRSS.',
+          sync_running: '{service} is syncing. Try again in a moment.',
+          mixed_category: 'This category holds subscriptions of another account.',
+          not_synced: 'This subscription is not synced with {service}.',
+          out_of_sync:
+            'The category’s subscriptions are in different categories on {service}. Sync first.',
+          default_category: 'The default category of {service} cannot be renamed or deleted.',
+          category_exists:
+            '{service} already has a category with this name. To merge, drag the subscriptions into it.',
+          invalid_name: 'Enter a category name.',
+        },
+      },
+      account: {
+        label: 'Subscribe in',
+        local: 'MrRSS (this device)',
+        unsupported: 'not supported yet',
+        localHint: 'MrRSS fetches this feed itself; it stays on this device.',
+        remoteHint:
+          '{service} fetches this feed; it appears on every app connected to the account.',
+        defaultCategory: '{service} default category',
+        loadingCategories: 'Loading {service} categories…',
+        categoriesHint:
+          'Categories come from {service}. A new category is created on {service} with this subscription.',
+        categoriesUnavailable: 'Could not read the {service} categories.',
+        retry: 'Retry',
+        remoteFetchNote:
+          '{service} fetches this feed, so proxy and refresh settings are set on {service}.',
+        rsshubRemoteNote:
+          'The route is added to {service} as the full address of your RSSHub, access key included, and {service} fetches it. MrRSS hides the key wherever it shows the address.',
+        add: 'Add to {service}',
+        adding: 'Adding to {service}…',
+        added: 'Added to {service}: {title} ({category})',
+        articlesPending: 'articles appear once {service} has fetched them',
+        addedWithWarning: 'check its category',
+        duplicateOpened: 'This feed is already in {service}; showing it.',
+        duplicateNotSynced: 'This feed is already in {service}. Sync {service} to show it here.',
+        errors: {
+          login_failed:
+            'Signing in to {service} failed. Check the server address, username and API password in Settings.',
+          timeout: '{service} did not answer in time. Nothing was added; try again.',
+          rejected:
+            '{service} rejected the feed: the server may be unable to reach this address, or it is not a feed. Nothing was added.',
+          not_confirmed:
+            '{service} did not confirm the subscription, so nothing was added. Sync later to check.',
+          unreachable: 'Could not reach {service}. Nothing was added.',
+          account_unsupported: 'Subscriptions cannot be added to this account yet.',
+          account_unavailable: 'This account is not enabled or its settings are incomplete.',
+          invalid_request: 'The request was invalid.',
+          invalid_url: 'Enter an http or https feed address.',
+          rsshub_disabled:
+            'Turn on RSSHub and set its address in Settings first. Nothing was added.',
+          rsshub_route_not_found:
+            'RSSHub answered “not found”: the route does not exist, or the access key is wrong (some RSSHub setups answer “not found” for a wrong key too). Nothing was added.',
+          rsshub_denied:
+            'RSSHub refused the access key. Check the RSSHub key in Settings; nothing was added.',
+          sync_running: 'A {service} sync is running. Try again in a moment.',
+          network: 'MrRSS could not be reached. Nothing was added.',
+        },
+      },
       viewLabel: 'Show in view',
       viewAutomatic: 'Automatic ({view})',
       rsshubConverted:

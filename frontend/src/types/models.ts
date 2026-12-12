@@ -76,6 +76,13 @@ export interface Feed {
   is_freshrss_source?: boolean; // Whether this feed is from FreshRSS sync
   sync_provider?: 'freshrss' | 'miniflux';
   freshrss_stream_id?: string; // FreshRSS stream ID (e.g., "feed/http://...")
+  /** Unsent title or category changes of a synced feed; absent for local feeds. */
+  sync_state?: 'synced' | 'pending' | 'failed';
+  sync_error?: string;
+  /** Set when the feed left the server's subscription list. */
+  remote_state?: 'hidden' | 'removed';
+  /** A synced feed in the server's default category (named in its language). */
+  in_default_category?: boolean;
   // Statistics
   latest_article_time?: string; // Latest article publish time
   articles_per_month?: number; // Average articles per month (calculated from last 90 days)

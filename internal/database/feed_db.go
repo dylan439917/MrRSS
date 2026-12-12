@@ -1,6 +1,7 @@
 package database
 
 import (
+	"MrRSS/internal/utils/redact"
 	"database/sql"
 	"fmt"
 	"time"
@@ -174,7 +175,11 @@ func (db *DB) DeleteFeed(id int64) error {
 		return err
 	}
 	_, err = db.Exec("DELETE FROM feeds WHERE id = ?", id)
-	return err
+	if err != nil {
+		return err
+	}
+	// Changes queued for a feed that no longer exists can never be sent.
+	return db.DeleteReaderFeedEditsForFeed(id)
 }
 
 // GetFeeds returns all feeds ordered by category and position.
@@ -653,7 +658,8 @@ func (db *DB) UpdateFeedLink(id int64, link string) error {
 // UpdateFeedError updates a feed's error message.
 func (db *DB) UpdateFeedError(id int64, errorMsg string) error {
 	db.WaitForReady()
-	_, err := db.Exec("UPDATE feeds SET last_error = ? WHERE id = ?", errorMsg, id)
+	// Errors often quote the feed address, which can carry an access key.
+	_, err := db.Exec("UPDATE feeds SET last_error = ? WHERE id = ?", redact.String(errorMsg), id)
 	return err
 }
 
@@ -817,4 +823,12 @@ func (db *DB) GetNextPositionInCategory(category string) (int, error) {
 		return 0, err
 	}
 	return maxPos + 1, nil
+}
+
+// SetFeedRemoteStreamID records the reader server's ID for a synced feed, so
+// later syncs recognise it even if the server changes its URL or title.
+func (db *DB) SetFeedRemoteStreamID(id int64, streamID string) error {
+	db.WaitForReady()
+	_, err := db.Exec("UPDATE feeds SET freshrss_stream_id = ? WHERE id = ?", streamID, id)
+	return err
 }
