@@ -1,0 +1,93 @@
+name: macOS Test Build
+
+# Builds an unsigned (ad-hoc signed) MrRSS.app for manual testing on a Mac.
+# The zipped app is uploaded as a workflow artifact; download it from the
+# run's "Artifacts" section. No Apple Developer certificate is required.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - 'website/**'
+      - '**.md'
+  pull_request:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - 'website/**'
+      - '**.md'
+
+concurrency:
+  group: macos-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build MrRSS.app (universal)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Task (task runner)
+        uses: arduino/setup-task@v3
+        with:
+          version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Wails CLI (version from go.mod)
+        run: |
+          WAILS_VERSION=$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
+          echo "Installing Wails CLI ${WAILS_VERSION}"
+          go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Build and ad-hoc sign MrRSS.app
+        env:
+          CGO_ENABLED: 1
+          ARCH: universal
+        run: |
+          # sign:dev builds the universal .app bundle, then applies an ad-hoc
+          # signature so it launches on Apple Silicon without a certificate.
+          task darwin:sign:dev
+          test -d build/bin/MrRSS.app
+          file build/bin/MrRSS.app/Contents/MacOS/MrRSS
+
+      - name: Zip app bundle
+        id: zip
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          NAME="MrRSS-macos-universal-${SHORT_SHA}"
+          # ditto keeps the bundle's symlinks, permissions and signature intact.
+          ditto -c -k --sequesterRsrc --keepParent build/bin/MrRSS.app "${NAME}.zip"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          ls -lh "${NAME}.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: ${{ steps.zip.outputs.name }}.zip
+          # The zip is already compressed.
+          compression-level: 0
+          retention-days: 14
