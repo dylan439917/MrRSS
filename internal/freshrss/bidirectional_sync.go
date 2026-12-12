@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,9 +88,8 @@ func (s *BidirectionalSyncService) syncWithTimeout(ctx context.Context, pullTime
 
 	pushCtx, cancelPush := context.WithTimeout(ctx, pushTimeout)
 	defer cancelPush()
-	// Explicit queued changes can still be sent after a partial pull. Comparing
-	// entire libraries requires a successful pull to avoid overwriting remote state.
-	pushed, pushErr := s.pushToServer(pushCtx, result.PullSuccess)
+	// Queued changes are sent even after a partial pull.
+	pushed, pushErr := s.pushToServer(pushCtx)
 	if pushErr == nil {
 		pushErr = pushCtx.Err()
 	}
@@ -203,6 +203,10 @@ func (s *BidirectionalSyncService) pullFromServer(ctx context.Context) (int, err
 	total, err := s.createFeedsFromSubscriptions(ctx, subscriptions)
 	if err != nil {
 		return total, fmt.Errorf("save subscriptions: %w", err)
+	}
+	if err := s.reconcileRemoteStates(ctx, subscriptions); err != nil {
+		// Marks wait for the next sync; nothing is deleted either way.
+		log.Printf("[Sync] Checking subscriptions missing from the server list: %v", err)
 	}
 	// Keep fetching healthy feeds when one feed fails. Retain the first failure
 	// so even a large account produces a bounded error.
@@ -352,6 +356,9 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 		Provider         string
 	}
 	feedMap := make(map[feedKey]*models.Feed)
+	// The server's feed ID ("feed/12") is the identity of a synced feed. URLs
+	// can change on the server (redirects, edits) and titles are not unique.
+	remoteIDMap := make(map[string]*models.Feed)
 	titleMap := make(map[string]int64)
 	// Track categories to check if they contain non-FreshRSS feeds
 	categoryMap := make(map[string][]*models.Feed) // category -> feeds in this category
@@ -362,6 +369,9 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 			Provider:         existingFeeds[i].SyncProvider,
 		}
 		feedMap[key] = &existingFeeds[i]
+		if existingFeeds[i].IsFreshRSSSource && existingFeeds[i].SyncProvider == s.provider && existingFeeds[i].FreshRSSStreamID != "" {
+			remoteIDMap[existingFeeds[i].FreshRSSStreamID] = &existingFeeds[i]
+		}
 		titleMap[existingFeeds[i].Title] = existingFeeds[i].ID
 		category := existingFeeds[i].Category
 		if category != "" {
@@ -369,48 +379,17 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 		}
 	}
 
-	// Helper function to generate unique category name for FreshRSS
 	generateFreshRSSCategoryName := func(originalCategory string) string {
-		// If category doesn't exist or has only FreshRSS feeds, use as-is
-		feeds := categoryMap[originalCategory]
-		if len(feeds) == 0 {
-			return originalCategory
-		}
-		allFreshRSS := true
-		for _, feed := range feeds {
-			if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
-				allFreshRSS = false
-				break
-			}
-		}
-		if allFreshRSS {
-			return originalCategory
-		}
+		return s.localCategoryName(originalCategory, categoryMap)
+	}
 
-		// Category has mixed or non-FreshRSS feeds, need to rename
-		providerName := "FreshRSS"
-		if s.provider == "miniflux" {
-			providerName = "Miniflux"
-		}
-		newCategory := originalCategory + " (" + providerName + ")"
-		counter := 1
-		for {
-			available := true
-			for _, feed := range categoryMap[newCategory] {
-				if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
-					available = false
-					break
-				}
-			}
-			if available {
-				break
-			}
-			newCategory = fmt.Sprintf("%s (%s %d)", originalCategory, providerName, counter)
-			counter++
-		}
-		log.Printf("[Category Conflict] Renaming FreshRSS category '%s' to '%s' to avoid mixing with local feeds",
-			originalCategory, newCategory)
-		return newCategory
+	queuedEdits, err := s.db.ListReaderFeedEdits(s.provider, "")
+	if err != nil {
+		return 0, fmt.Errorf("read queued feed edits: %w", err)
+	}
+	edits := make(map[int64]database.ReaderFeedEdit, len(queuedEdits))
+	for _, edit := range queuedEdits {
+		edits[edit.FeedID] = edit
 	}
 
 	for _, sub := range subscriptions {
@@ -456,12 +435,57 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 			IsFreshRSSSource: true, Provider: s.provider, // We're syncing FreshRSS feeds
 		}
 
-		if existingFeed, exists := feedMap[key]; exists {
-			// Feed exists with same URL and same source type, check if we need to update it
+		existingFeed, exists := remoteIDMap[sub.ID]
+		if !exists || sub.ID == "" {
+			existingFeed, exists = feedMap[key]
+		}
+		if exists {
+			// An edit made in MrRSS and not yet applied on the server keeps
+			// its values, unless the server changed meanwhile.
+			if edit, queued := edits[existingFeed.ID]; queued {
+				serverCategory := ""
+				for _, cat := range sub.Categories {
+					if name := folderName(cat.ID); name != "" {
+						serverCategory = name
+						break
+					}
+				}
+				keepTitle, keepCategory, result := reconcileEdit(edit, sub.Title, serverCategory)
+				switch result {
+				case editSettled:
+					if err := s.db.DeleteReaderFeedEdit(edit.ID); err != nil {
+						return feedsCreated, fmt.Errorf("settle feed edit: %w", err)
+					}
+				case editOverridden:
+					log.Printf("[Sync] Feed %d was changed on the server while an edit was unsent; showing the server's values", existingFeed.ID)
+					if err := s.db.MarkReaderFeedEditConflict(edit.ID, sub.Title, serverCategory); err != nil {
+						return feedsCreated, fmt.Errorf("record edit conflict: %w", err)
+					}
+				}
+				if keepTitle {
+					feedTitle = existingFeed.Title
+				}
+				if keepCategory {
+					category = existingFeed.Category
+				}
+			}
+			// The same subscription: update it in place so its articles,
+			// favorites and reading history stay attached.
 			needsUpdate := false
 
 			if existingFeed.Title != feedTitle {
 				needsUpdate = true
+			}
+			if feedURL != "" && existingFeed.URL != feedURL {
+				log.Printf("Feed '%s' moved on the server from %s to %s", feedTitle, existingFeed.URL, feedURL)
+				existingFeed.URL = feedURL
+				needsUpdate = true
+			}
+			if sub.ID != "" && existingFeed.FreshRSSStreamID != sub.ID {
+				if err := s.db.SetFeedRemoteStreamID(existingFeed.ID, sub.ID); err != nil {
+					return feedsCreated, fmt.Errorf("record subscription id: %w", err)
+				}
+				existingFeed.FreshRSSStreamID = sub.ID
 			}
 
 			if category != "" && existingFeed.Category != category {
@@ -551,24 +575,25 @@ func (s *BidirectionalSyncService) createFeedsFromSubscriptions(ctx context.Cont
 		}
 	}
 
-	// Delete local FreshRSS feeds that no longer exist on the server
-	remoteFeedURLs := make(map[string]bool)
+	// A feed missing from subscription/list is not necessarily gone:
+	// FreshRSS leaves out feeds set to the "hidden" priority, and a truncated
+	// or failed response looks the same. Deleting the local copy would also
+	// delete its articles, favorites and reading history, so keep it. Removals
+	// are recorded, not applied, by reconcileRemoteStates after the pull.
+	remoteIDs := make(map[string]bool, len(subscriptions))
+	remoteFeedURLs := make(map[string]bool, len(subscriptions))
 	for _, sub := range subscriptions {
+		remoteIDs[sub.ID] = true
 		remoteFeedURLs[sub.URL] = true
 	}
-
 	for _, feed := range existingFeeds {
-		if feed.IsFreshRSSSource && feed.SyncProvider == s.provider {
-			if !remoteFeedURLs[feed.URL] {
-				log.Printf("Deleting local FreshRSS feed '%s' (removed from server)", feed.Title)
-				err := s.db.DeleteFeed(feed.ID)
-				if err != nil {
-					return feedsCreated, fmt.Errorf("delete removed subscription: %w", err)
-				} else {
-					feedsCreated++
-				}
-			}
+		if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
+			continue
 		}
+		if (feed.FreshRSSStreamID != "" && remoteIDs[feed.FreshRSSStreamID]) || remoteFeedURLs[feed.URL] {
+			continue
+		}
+		log.Printf("[Sync] Feed '%s' (%s) is not in the server's subscription list; keeping it and its articles", feed.Title, feed.FreshRSSStreamID)
 	}
 
 	return feedsCreated, nil
@@ -815,171 +840,25 @@ func isGoogleReaderState(category, state string) bool {
 
 // pushToServer pushes local changes to FreshRSS server
 // This compares local vs remote state and immediately syncs any differences
-func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile bool) (int, error) {
+func (s *BidirectionalSyncService) pushToServer(ctx context.Context) (int, error) {
+	// Subscription edits made offline or interrupted earlier.
+	editsApplied, err := s.pushPendingFeedEdits(ctx)
+	if err != nil {
+		return editsApplied, fmt.Errorf("push feed edits: %w", err)
+	}
+	// Read and starred changes reach the server only as the explicit actions
+	// queued when they were made (every bulk action in the interface queues
+	// them too). The local library is not compared with the server and
+	// pushed wholesale: FreshRSS is authoritative, and such a comparison
+	// would also send changes nobody made on purpose (automatic
+	// mark-as-read, old differences), or undo changes made on another device
+	// since the pull.
 	pending, err := s.db.GetPendingSyncChanges(500, s.provider)
 	if err != nil {
-		return 0, fmt.Errorf("get queued changes: %w", err)
+		return editsApplied, fmt.Errorf("get queued changes: %w", err)
 	}
-	totalChanges, err := s.pushPendingItems(ctx, pending)
-	if err != nil || !reconcile {
-		return totalChanges, err
-	}
-
-	// Get all FreshRSS feeds
-	feeds, err := s.db.GetFeeds()
-	if err != nil {
-		return totalChanges, fmt.Errorf("get feeds: %w", err)
-	}
-
-	// Filter to only FreshRSS feeds
-	freshRSSFeeds := make([]models.Feed, 0)
-	for _, feed := range feeds {
-		if feed.IsFreshRSSSource && feed.SyncProvider == s.provider {
-			freshRSSFeeds = append(freshRSSFeeds, feed)
-		}
-	}
-
-	if len(freshRSSFeeds) == 0 {
-		log.Printf("[Push] No FreshRSS feeds to sync")
-		return totalChanges, nil
-	}
-
-	log.Printf("[Push] Checking %d FreshRSS feeds for local changes to push", len(freshRSSFeeds))
-
-	// Get remote read and starred articles
-	remoteReadArticles := make(map[string]bool)    // URL -> is read
-	remoteStarredArticles := make(map[string]bool) // URL -> is starred
-
-	// Fetch remote read status (fetch all with pagination)
-	readArticles, err := s.fetchAllArticles(ctx, "user/-/state/com.google/read", 10000)
-	if err != nil {
-		return totalChanges, fmt.Errorf("fetch remote read state: %w", err)
-	}
-	for _, article := range readArticles {
-		remoteReadArticles[article.URL] = true
-	}
-
-	// Fetch remote starred status (fetch all with pagination)
-	starredArticles, err := s.fetchAllArticles(ctx, "user/-/state/com.google/starred", 10000)
-	if err != nil {
-		return totalChanges, fmt.Errorf("fetch remote starred state: %w", err)
-	}
-	for _, article := range starredArticles {
-		remoteStarredArticles[article.URL] = true
-	}
-
-	// For each FreshRSS feed, check articles and sync differences
-	readIDs := make([]string, 0)
-	unreadIDs := make([]string, 0)
-	starIDs := make([]string, 0)
-	unstarIDs := make([]string, 0)
-
-	for _, feed := range freshRSSFeeds {
-		// Get all articles for this feed (increased limit from 1000 to 10000)
-		// Use pagination to get ALL articles if needed
-		allArticles := make([]models.Article, 0)
-		offset := 0
-		limit := 10000
-
-		for {
-			if err := ctx.Err(); err != nil {
-				return totalChanges, err
-			}
-			articles, err := s.db.GetArticles("all", feed.ID, "", false, limit, offset)
-			if err != nil {
-				return totalChanges, fmt.Errorf("get local articles: %w", err)
-			}
-
-			if len(articles) == 0 {
-				break
-			}
-
-			allArticles = append(allArticles, articles...)
-
-			// If we got fewer articles than the limit, we've reached the end
-			if len(articles) < limit {
-				break
-			}
-
-			offset += limit
-			log.Printf("[Push] Fetched batch of %d articles for feed %s (total: %d)",
-				len(articles), feed.Title, len(allArticles))
-		}
-
-		log.Printf("[Push] Total %d articles to check for feed %s", len(allArticles), feed.Title)
-
-		for _, article := range allArticles {
-			// Use FreshRSS Item ID if available, otherwise fall back to URL
-			identifier := article.URL
-			if article.FreshRSSItemID != "" {
-				identifier = article.FreshRSSItemID
-			}
-
-			// Check read status differences
-			remoteIsRead := remoteReadArticles[article.URL]
-			if article.IsRead && !remoteIsRead {
-				// Local is read, remote is not - push read status
-				readIDs = append(readIDs, identifier)
-			} else if !article.IsRead && remoteIsRead {
-				// Local is unread, remote is read - push unread status
-				unreadIDs = append(unreadIDs, identifier)
-			}
-
-			// Check starred status differences
-			remoteIsStarred := remoteStarredArticles[article.URL]
-			if article.IsFavorite && !remoteIsStarred {
-				// Local is starred, remote is not - push star status
-				starIDs = append(starIDs, identifier)
-			} else if !article.IsFavorite && remoteIsStarred {
-				// Local is unstarred, remote is starred - push unstar status
-				unstarIDs = append(unstarIDs, identifier)
-			}
-		}
-	}
-
-	// Execute batch operations
-	if len(readIDs) > 0 {
-		log.Printf("[Push] Marking %d articles as read (local has read, remote doesn't)", len(readIDs))
-		if err := s.client.MarkAsReadBatch(ctx, readIDs); err != nil {
-			log.Printf("[Push] ERROR marking as read: %v", err)
-			return totalChanges, fmt.Errorf("mark read batch: %w", err)
-		}
-		log.Printf("[Push] Successfully marked %d articles as read", len(readIDs))
-		totalChanges += len(readIDs)
-	}
-
-	if len(unreadIDs) > 0 {
-		log.Printf("[Push] Marking %d articles as unread (local has unread, remote doesn't)", len(unreadIDs))
-		if err := s.client.MarkAsUnreadBatch(ctx, unreadIDs); err != nil {
-			log.Printf("[Push] ERROR marking as unread: %v", err)
-			return totalChanges, fmt.Errorf("mark unread batch: %w", err)
-		}
-		log.Printf("[Push] Successfully marked %d articles as unread", len(unreadIDs))
-		totalChanges += len(unreadIDs)
-	}
-
-	if len(starIDs) > 0 {
-		log.Printf("[Push] Starring %d articles (local has starred, remote doesn't)", len(starIDs))
-		if err := s.client.StarBatch(ctx, starIDs); err != nil {
-			log.Printf("[Push] ERROR starring: %v", err)
-			return totalChanges, fmt.Errorf("star batch: %w", err)
-		}
-		log.Printf("[Push] Successfully starred %d articles", len(starIDs))
-		totalChanges += len(starIDs)
-	}
-
-	if len(unstarIDs) > 0 {
-		log.Printf("[Push] Unstarring %d articles (local has unstarred, remote doesn't)", len(unstarIDs))
-		if err := s.client.UnstarBatch(ctx, unstarIDs); err != nil {
-			log.Printf("[Push] ERROR unstarring: %v", err)
-			return totalChanges, fmt.Errorf("unstar batch: %w", err)
-		}
-		log.Printf("[Push] Successfully unstarred %d articles", len(unstarIDs))
-		totalChanges += len(unstarIDs)
-	}
-
-	log.Printf("[Push] Total %d changes synced to server", totalChanges)
-	return totalChanges, nil
+	pushed, err := s.pushPendingItems(ctx, pending)
+	return pushed + editsApplied, err
 }
 
 // pushPendingItems pushes items that failed previously (from the queue)
@@ -1110,4 +989,49 @@ func extractImageURLFromHTML(htmlContent string) string {
 // GetFailedItems returns items that failed to sync
 func (s *BidirectionalSyncService) GetFailedItems(limit int) ([]database.SyncQueueItem, error) {
 	return s.db.GetFailedSyncItems(limit)
+}
+
+// localCategoryName is the local name of a server category. A local category
+// of the same name that holds feeds of another source gets a suffix, so the
+// sidebar never mixes feeds of different accounts in one category.
+func (s *BidirectionalSyncService) localCategoryName(originalCategory string, categoryMap map[string][]*models.Feed) string {
+	owned := func(name string) bool {
+		for _, feed := range categoryMap[name] {
+			if !feed.IsFreshRSSSource || feed.SyncProvider != s.provider {
+				return false
+			}
+		}
+		return true
+	}
+	if owned(originalCategory) {
+		return originalCategory
+	}
+	providerName := "FreshRSS"
+	if s.provider == "miniflux" {
+		providerName = "Miniflux"
+	}
+	newCategory := originalCategory + " (" + providerName + ")"
+	for counter := 1; !owned(newCategory); counter++ {
+		newCategory = fmt.Sprintf("%s (%s %d)", originalCategory, providerName, counter)
+	}
+	log.Printf("[Category Conflict] Renaming FreshRSS category '%s' to '%s' to avoid mixing with local feeds",
+		originalCategory, newCategory)
+	return newCategory
+}
+
+// remoteCategoryName is the server name of a synced feed's local category:
+// the suffix added by localCategoryName is removed.
+func remoteCategoryName(localCategory string) string {
+	for _, provider := range []string{"FreshRSS", "Miniflux"} {
+		if strings.HasSuffix(localCategory, " ("+provider+")") {
+			return strings.TrimSuffix(localCategory, " ("+provider+")")
+		}
+		marker := " (" + provider + " "
+		if i := strings.LastIndex(localCategory, marker); i >= 0 && strings.HasSuffix(localCategory, ")") {
+			if _, err := strconv.Atoi(localCategory[i+len(marker) : len(localCategory)-1]); err == nil {
+				return localCategory[:i]
+			}
+		}
+	}
+	return localCategory
 }

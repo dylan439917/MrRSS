@@ -5,6 +5,8 @@ import { openInBrowser } from '@/utils/browser';
 import { useSidebarSort } from '@/composables/ui/useSidebarSort';
 import { useSettings } from '@/composables/core/useSettings';
 import type { Feed } from '@/types/models';
+import { useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
+import { useReaderManagement } from '@/composables/feed/useReaderManagement';
 
 interface TreeNode {
   _feeds: Feed[];
@@ -222,7 +224,66 @@ export function useSidebar() {
   }
 
   // Feed actions
+  const syncedEdits = useSyncedFeedEdits();
+  const management = useReaderManagement();
+
+  function categoryHasSyncedFeeds(categoryName: string): boolean {
+    const category = categoryName === 'uncategorized' ? '' : categoryName;
+    return store.feeds.some(
+      (feed) =>
+        feed.is_freshrss_source &&
+        (feed.category === category ||
+          (category !== '' && feed.category.startsWith(category + '/')))
+    );
+  }
+
+  /** A category made of one manageable account's feeds, other than its default category. */
+  function isManagedCategory(categoryName: string): boolean {
+    const feeds = store.feeds.filter((feed) => feed.category === categoryName);
+    return (
+      feeds.length > 0 &&
+      !feeds.some((feed) => feed.in_default_category) &&
+      feeds.every(
+        (feed) =>
+          feed.is_freshrss_source &&
+          feed.sync_provider === 'freshrss' &&
+          feed.remote_state !== 'removed'
+      )
+    );
+  }
+
+  /** Keeps a renamed category open and pinned as it was. */
+  function moveCategoryState(from: string, to: string): void {
+    if (from === to) return;
+    if (openCategories.value.has(from)) {
+      const next = new Set(openCategories.value);
+      next.delete(from);
+      next.add(to);
+      openCategories.value = next;
+      localStorage.setItem('openCategories', JSON.stringify([...next]));
+    }
+    if (isPinned(`category:${from}`)) {
+      void togglePin(`category:${from}`).then(() => togglePin(`category:${to}`));
+    }
+  }
+
   async function handleFeedAction(action: string, feed: Feed): Promise<void> {
+    if (action === 'unsubscribeSynced') {
+      await management.unsubscribe(feed);
+      return;
+    }
+    if (action === 'forgetRemoved') {
+      await management.forget(feed);
+      return;
+    }
+    if (action === 'retrySync') {
+      await syncedEdits.retry(feed);
+      return;
+    }
+    if (action === 'discardEdit') {
+      await syncedEdits.discard(feed);
+      return;
+    }
     if (action === 'chooseView') {
       viewChoiceFeed.value = feed;
       return;
@@ -363,13 +424,15 @@ export function useSidebar() {
       action: 'pin',
       icon: 'PhPushPin',
     });
-    // For FreshRSS feeds, show "Sync Feed" instead of "Refresh Feed"
+    // For FreshRSS feeds, show "Sync Feed" instead of "Refresh Feed"; a feed
+    // unsubscribed on the server has nothing left to sync.
     if (feed.is_freshrss_source) {
-      items.push({
-        label: t('modal.feed.syncFeed'),
-        action: 'syncFeed',
-        icon: 'PhArrowsClockwise',
-      });
+      if (feed.remote_state !== 'removed')
+        items.push({
+          label: t('modal.feed.syncFeed'),
+          action: 'syncFeed',
+          icon: 'PhArrowsClockwise',
+        });
     } else {
       items.push({
         label: t('article.action.refreshFeed'),
@@ -406,7 +469,37 @@ export function useSidebar() {
       icon: 'PhSquaresFour',
     });
 
-    // Only add edit and delete options for non-FreshRSS feeds
+    // FreshRSS feeds are edited and unsubscribed on the server.
+    if (feed.is_freshrss_source && feed.remote_state === 'removed') {
+      items.push({ separator: true });
+      items.push({
+        label: t('modal.feed.manage.forget'),
+        action: 'forgetRemoved',
+        icon: 'PhTrash',
+        danger: true,
+      });
+    } else if (feed.is_freshrss_source && feed.sync_provider === 'freshrss') {
+      items.push({ separator: true });
+      items.push({ label: t('modal.feed.editSubscription'), action: 'edit', icon: 'PhPencil' });
+      if (feed.sync_state === 'pending' || feed.sync_state === 'failed') {
+        items.push({
+          label: t('modal.feed.syncedEdit.retry'),
+          action: 'retrySync',
+          icon: 'PhArrowsClockwise',
+        });
+        items.push({
+          label: t('modal.feed.syncedEdit.discard'),
+          action: 'discardEdit',
+          icon: 'PhTrash',
+        });
+      }
+      items.push({
+        label: t('modal.feed.manage.unsubscribe'),
+        action: 'unsubscribeSynced',
+        icon: 'PhTrash',
+        danger: true,
+      });
+    }
     if (!feed.is_freshrss_source) {
       items.push({ separator: true });
       items.push({ label: t('modal.feed.editSubscription'), action: 'edit', icon: 'PhPencil' });
@@ -434,6 +527,15 @@ export function useSidebar() {
 
   // Category actions
   async function handleCategoryAction(action: string, categoryName: string): Promise<void> {
+    if (action === 'renameSynced') {
+      const renamed = await management.renameCategory(categoryName);
+      if (renamed) moveCategoryState(categoryName, renamed);
+      return;
+    }
+    if (action === 'deleteSynced') {
+      await management.deleteCategory(categoryName);
+      return;
+    }
     if (action === 'pin') {
       await togglePin(`category:${categoryName}`);
       return;
@@ -581,7 +683,22 @@ export function useSidebar() {
         icon: 'PhPushPin',
       });
       items.push({ separator: true });
-      items.push({ label: t('modal.feed.renameCategory'), action: 'rename', icon: 'ph-pencil' });
+      if (!categoryHasSyncedFeeds(categoryName)) {
+        items.push({ label: t('modal.feed.renameCategory'), action: 'rename', icon: 'ph-pencil' });
+      } else if (isManagedCategory(categoryName)) {
+        // Renamed and deleted on the server, where the default category is fixed.
+        items.push({
+          label: t('modal.feed.manage.renameCategory'),
+          action: 'renameSynced',
+          icon: 'PhPencil',
+        });
+        items.push({
+          label: t('modal.feed.manage.deleteCategory'),
+          action: 'deleteSynced',
+          icon: 'PhFolderMinus',
+          danger: true,
+        });
+      }
     }
 
     const category = categoryName === 'uncategorized' ? '' : categoryName;
@@ -616,7 +733,8 @@ export function useSidebar() {
           y: e.clientY,
           items: items,
           data: categoryName,
-          subject: categoryName === 'uncategorized' ? t('sidebar.feedList.uncategorized') : categoryName,
+          subject:
+            categoryName === 'uncategorized' ? t('sidebar.feedList.uncategorized') : categoryName,
           callback: handleCategoryAction,
         },
       })

@@ -1,6 +1,9 @@
 package feed
 
 import (
+	"MrRSS/internal/database"
+	"MrRSS/internal/freshrss"
+	"MrRSS/internal/utils/redact"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -30,8 +33,39 @@ func HandleFeeds(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Synced feeds with unsent edits show their state.
+	edits, err := h.DB.ListReaderFeedEdits("", "")
+	if err != nil {
+		response.Error(w, err, http.StatusInternalServerError)
+		return
+	}
+	remoteStates, err := h.DB.ReaderFeedRemoteStates("")
+	if err != nil {
+		response.Error(w, err, http.StatusInternalServerError)
+		return
+	}
+	editState := make(map[int64]database.ReaderFeedEdit, len(edits))
+	for _, edit := range edits {
+		editState[edit.FeedID] = edit
+	}
+
 	// Populate tags for each feed
 	for i := range feeds {
+		if edit, ok := editState[feeds[i].ID]; ok {
+			feeds[i].SyncState = string(edit.State)
+			feeds[i].SyncError = edit.LastError
+		} else if feeds[i].IsFreshRSSSource {
+			feeds[i].SyncState = "synced"
+		}
+		feeds[i].RemoteState = remoteStates[feeds[i].ID]
+		if feeds[i].IsFreshRSSSource {
+			// A reader account's address can carry an access key (RSSHub's
+			// key=). It cannot be changed here, so the interface never needs
+			// the real value.
+			feeds[i].URL = redact.String(feeds[i].URL)
+			feeds[i].Link = redact.String(feeds[i].Link)
+			feeds[i].InDefaultCategory = freshrss.IsDefaultCategoryName(feeds[i].Category)
+		}
 		tags, _ := h.DB.GetFeedTags(feeds[i].ID)
 		feeds[i].Tags = tags
 		// Clear sensitive password fields before sending to frontend
@@ -264,6 +298,16 @@ func HandleUpdateFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	// Normalize the URL to ensure it has a protocol
 	req.URL = urlutil.NormalizeFeedURL(req.URL)
 
+	// Feeds of a reader account: title and category are changed on the server.
+	if current, err := h.DB.GetFeedByID(req.ID); err == nil && current.IsFreshRSSSource {
+		updateSyncedFeed(h, w, r, current, syncedFeedUpdate{
+			Title: req.Title, URL: req.URL, Category: req.Category,
+			HideFromTimeline: req.HideFromTimeline, IsImageMode: req.IsImageMode,
+			ArticleViewMode: req.ArticleViewMode, AutoExpandContent: req.AutoExpandContent, Tags: req.Tags,
+		})
+		return
+	}
+
 	// Validate RSSHub URL if provided
 	if req.URL != "" && rsshub.IsRSSHubURL(req.URL) {
 		// Check if RSSHub is enabled
@@ -453,6 +497,27 @@ func HandleRefreshFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) 
 // @Failure      400  {object}  map[string]string  "Bad request"
 // @Failure      500  {object}  map[string]string  "Internal server error"
 // @Router       /feeds/reorder [post]
+// categoryMixesSources reports whether moving feed into category would put
+// feeds of different sources together.
+func categoryMixesSources(h *core.Handler, feed *models.Feed, category string) (bool, error) {
+	if category == "" {
+		return false, nil
+	}
+	feeds, err := h.DB.GetFeeds()
+	if err != nil {
+		return false, err
+	}
+	for _, other := range feeds {
+		if other.ID == feed.ID || other.Category != category {
+			continue
+		}
+		if other.IsFreshRSSSource != feed.IsFreshRSSSource || other.SyncProvider != feed.SyncProvider {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func HandleReorderFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		response.Error(w, nil, http.StatusMethodNotAllowed)
@@ -469,10 +534,44 @@ func HandleReorderFeed(h *core.Handler, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	feed, err := h.DB.GetFeedByID(req.FeedID)
+	if err != nil {
+		response.Error(w, err, http.StatusNotFound)
+		return
+	}
+	// A category holds the feeds of one source: never mix local feeds with
+	// those of a reader account, or two accounts.
+	if mixed, err := categoryMixesSources(h, feed, req.Category); err != nil {
+		response.Error(w, err, http.StatusInternalServerError)
+		return
+	} else if mixed {
+		failSynced(w, http.StatusConflict, "mixed_category", "feeds of different accounts cannot share a category")
+		return
+	}
+	var outcome *freshrss.FeedEditOutcome
+	if feed.IsFreshRSSSource && req.Category != feed.Category {
+		moved, err := moveSyncedFeed(r.Context(), h, feed, req.Category)
+		if err != nil {
+			failSynced(w, http.StatusBadRequest, "invalid_edit", err.Error())
+			return
+		}
+		outcome = &moved
+		// The move may have given the category a different local name.
+		if feed, err = h.DB.GetFeedByID(req.FeedID); err != nil {
+			response.Error(w, err, http.StatusInternalServerError)
+			return
+		}
+		req.Category = feed.Category
+	}
+
 	if err := h.DB.ReorderFeed(req.FeedID, req.Category, req.Position); err != nil {
 		response.Error(w, err, http.StatusInternalServerError)
 		return
 	}
 
+	if outcome != nil {
+		response.JSON(w, outcome)
+		return
+	}
 	response.JSON(w, map[string]string{"status": "ok"})
 }

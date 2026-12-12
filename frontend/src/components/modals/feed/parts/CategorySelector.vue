@@ -9,6 +9,8 @@ interface Props {
   categorySelection: string;
   showCustomCategory: boolean;
   existingCategories: string[];
+  /** Label of the "no category" choice; defaults to Uncategorized. */
+  defaultLabel?: string;
 }
 
 const props = defineProps<Props>();
@@ -28,7 +30,9 @@ function handleCategoryChange(value: string) {
 
 // Build options for BaseSelect
 const categoryOptions = computed<SelectOption[]>(() => {
-  const options: SelectOption[] = [{ value: '', label: t('sidebar.feedList.uncategorized') }];
+  const options: SelectOption[] = [
+    { value: '', label: props.defaultLabel || t('sidebar.feedList.uncategorized') },
+  ];
 
   // Add existing categories
   props.existingCategories.forEach((cat) => {

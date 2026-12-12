@@ -4,15 +4,22 @@ import { useI18n } from 'vue-i18n';
 import { PhLinkSimple, PhArrowsLeftRight, PhWarning } from '@phosphor-icons/vue';
 import { useSettings } from '@/composables/core/useSettings';
 import { suggestRSSHubRoute, type RSSHubSuggestion } from '@/utils/rsshubSuggest';
+import { maskUrlSecrets } from '@/utils/feedAddress';
 
 interface Props {
   modelValue: string;
   mode: 'add' | 'edit';
   isInvalid?: boolean;
+  /** Whether rsshub:// routes may be entered; off where the address goes to a server. */
+  allowRsshub?: boolean;
+  /** The address cannot be changed (feeds of a reader account). */
+  readonly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   isInvalid: false,
+  allowRsshub: true,
+  readonly: false,
 });
 
 const emit = defineEmits<{
@@ -36,10 +43,15 @@ watch(
   }
 );
 
+// A locked address is only shown, so its access key can be masked.
+const displayValue = computed(() =>
+  props.readonly ? maskUrlSecrets(localValue.value) : localValue.value
+);
+
 // Dynamic placeholder
-const inputPlaceholder = computed(() => {
-  return t('setting.rsshub.urlPlaceholder');
-});
+const inputPlaceholder = computed(() =>
+  props.allowRsshub ? t('setting.rsshub.urlPlaceholder') : t('modal.feed.feedUrlPlaceholder')
+);
 
 // Handle input event - just update local value
 function handleInput(event: Event) {
@@ -56,7 +68,7 @@ const conversion = ref<{ original: string; suggestion: RSSHubSuggestion } | null
 const rsshubEnabled = computed(() => Boolean(settings.value.rsshub_enabled));
 
 function convertProfileLink() {
-  if (props.mode !== 'add') return;
+  if (props.mode !== 'add' || !props.allowRsshub) return;
   const original = localValue.value.trim();
   const suggestion = suggestRSSHubRoute(original);
   if (!suggestion) return;
@@ -90,9 +102,13 @@ function openRSSHubSettings() {
       <span v-if="props.mode === 'add'" class="text-red-500">*</span></label
     >
     <div class="relative">
-      <PhLinkSimple :size="17" class="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-text-secondary" aria-hidden="true" />
+      <PhLinkSimple
+        :size="17"
+        class="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-text-secondary"
+        aria-hidden="true"
+      />
       <input
-        v-model="localValue"
+        :value="displayValue"
         :id="inputId"
         ref="input"
         type="text"
@@ -101,6 +117,8 @@ function openRSSHubSettings() {
         :spellcheck="false"
         required
         :placeholder="inputPlaceholder"
+        :readonly="props.readonly || undefined"
+        :aria-readonly="props.readonly || undefined"
         class="input-field"
         :aria-invalid="(Boolean(localValue) && props.isInvalid) || undefined"
         @input="handleInput"

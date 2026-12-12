@@ -58,3 +58,34 @@ func TestProviderStatusAndSyncBoundaries(t *testing.T) {
 		t.Fatal("disabled Miniflux was enabled by FreshRSS setting")
 	}
 }
+
+func TestSyncStatusCountsUnsentFeedEdits(t *testing.T) {
+	db, err := database.NewDB(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Init(); err != nil {
+		t.Fatal(err)
+	}
+	for i, state := range []database.ReaderOperationState{database.ReaderOperationPending, database.ReaderOperationFailed} {
+		edit, err := db.SaveReaderFeedEdit(database.ReaderFeedEdit{Provider: "freshrss", FeedID: int64(i + 1), RemoteID: "feed/1", SetTitle: true, Title: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state == database.ReaderOperationFailed {
+			if err := db.MarkReaderFeedEdit(edit.ID, state, "rejected"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	w := httptest.NewRecorder()
+	HandleSyncStatus(&core.Handler{DB: db}, w, httptest.NewRequest(http.MethodGet, "/api/freshrss/status", nil))
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["pending_changes"] != float64(1) || body["failed_items"] != float64(1) {
+		t.Fatalf("status %v", body)
+	}
+}

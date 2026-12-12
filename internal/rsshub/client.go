@@ -1,11 +1,21 @@
 package rsshub
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"MrRSS/internal/utils/redact"
+)
+
+// Errors of ValidateRoute, for callers that explain them.
+var (
+	ErrRouteNotFound = errors.New("route not found")
+	ErrAccessDenied  = errors.New("RSSHub access denied")
+	ErrUnreachable   = errors.New("failed to connect to RSSHub")
 )
 
 // Client handles RSSHub route validation and URL transformation
@@ -47,7 +57,8 @@ func (c *Client) ValidateRoute(route string) error {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to connect to RSSHub: %w", err)
+		// The error quotes the address, access key included.
+		return fmt.Errorf("%w: %s", ErrUnreachable, redact.String(err.Error()))
 	}
 	defer resp.Body.Close()
 
@@ -57,11 +68,11 @@ func (c *Client) ValidateRoute(route string) error {
 	}
 
 	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("route not found: %s", route)
+		return fmt.Errorf("%w: %s", ErrRouteNotFound, route)
 	}
 
-	if resp.StatusCode == http.StatusForbidden {
-		return fmt.Errorf("RSSHub access denied (403). The public rsshub.app instance has restrictions. Please deploy your own RSSHub instance or configure an API key in settings")
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("%w (403). The public rsshub.app instance has restrictions. Please deploy your own RSSHub instance or configure an API key in settings", ErrAccessDenied)
 	}
 
 	if resp.StatusCode >= 400 {

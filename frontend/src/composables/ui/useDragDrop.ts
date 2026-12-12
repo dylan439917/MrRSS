@@ -1,5 +1,6 @@
 import { ref, onUnmounted } from 'vue';
 import type { Feed } from '@/types/models';
+import type { FeedEditOutcome } from '@/composables/feed/useSyncedFeedEdits';
 
 export interface DropPreview {
   targetFeedId: number | null;
@@ -114,7 +115,7 @@ export function useDragDrop() {
   async function onDrop(
     category: string,
     feeds: Feed[]
-  ): Promise<{ success: boolean; error?: string }> {
+  ): Promise<{ success: boolean; error?: string; outcome?: FeedEditOutcome; reason?: string }> {
     const feedId = draggingFeedId.value;
     if (feedId === null) return { success: false, error: 'No feed being dragged' };
     const targetCategory =
@@ -134,8 +135,16 @@ export function useDragDrop() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ feed_id: feedId, category: targetCategory, position }),
       });
-      if (!response.ok) throw new Error(await response.text());
-      return { success: true };
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return {
+          success: false,
+          reason: body?.reason,
+          error: body?.message || `HTTP ${response.status}`,
+        };
+      }
+      // Moving a synced feed is sent to its server; report what it confirmed.
+      return { success: true, outcome: body?.sync_state ? (body as FeedEditOutcome) : undefined };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Reorder failed' };
     } finally {

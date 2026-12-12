@@ -6,13 +6,20 @@ import {
   PhDotsSixVertical,
   PhLock,
   PhPushPin,
+  PhCloudArrowUp,
+  PhCloudSlash,
+  PhEyeClosed,
+  PhSpinner,
 } from '@phosphor-icons/vue';
 import type { Feed } from '@/types/models';
 import { useSidebarSort } from '@/composables/ui/useSidebarSort';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useSettings } from '@/composables/core/useSettings';
+import { isRSSHubAddress } from '@/utils/feedAddress';
 import FeedIcon from '@/components/common/FeedIcon.vue';
 import SettingInfo from '@/components/settings/base/SettingInfo.vue';
+import { serviceName, useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
 
 const { t } = useI18n();
 const { isPinned: isItemPinned } = useSidebarSort();
@@ -39,6 +46,34 @@ const emit = defineEmits<{
   dragstart: [event: Event];
   dragend: [];
 }>();
+
+const syncedEdits = useSyncedFeedEdits();
+/** Shown for synced feeds whose change has not reached the server yet. */
+const syncStatus = computed(() => {
+  const feed = props.feed;
+  if (!feed.is_freshrss_source) return null;
+  const service = serviceName(feed);
+  if (feed.remote_state === 'removed') {
+    return { kind: 'removed', label: t('modal.feed.manage.removedRemotely', { service }) };
+  }
+  if (syncedEdits.isSyncing(feed.id)) {
+    return { kind: 'syncing', label: t('modal.feed.syncedEdit.state.syncing', { service }) };
+  }
+  if (feed.sync_state === 'pending') {
+    return { kind: 'pending', label: t('modal.feed.syncedEdit.state.pending', { service }) };
+  }
+  if (feed.sync_state === 'failed') {
+    const reason = t(`modal.feed.syncedEdit.reasons.${feed.sync_error || 'rejected'}`, { service });
+    return {
+      kind: 'failed',
+      label: `${t('modal.feed.syncedEdit.state.failed', { service })} ${reason}`,
+    };
+  }
+  if (feed.remote_state === 'hidden') {
+    return { kind: 'hidden', label: t('modal.feed.manage.hiddenRemotely', { service }) };
+  }
+  return null;
+});
 
 function getFriendlyErrorMessage(error: string): string {
   if (!error) return '';
@@ -78,7 +113,7 @@ function getFriendlyErrorMessage(error: string): string {
 }
 
 function isRSSHubFeed(feed: Feed): boolean {
-  return feed.url.startsWith('rsshub://');
+  return isRSSHubAddress(feed.url, settings.value.rsshub_endpoint);
 }
 
 function handleDragStart(event: Event) {
@@ -100,9 +135,9 @@ function handleDragEnd() {
     @contextmenu="(e) => emit('contextmenu', e)"
   >
     <PhPushPin v-if="isItemPinned(`feed:${feed.id}`)" :size="12" class="shrink-0 text-accent" />
-    <!-- Drag handle (only visible in edit mode and not for FreshRSS feeds) -->
+    <!-- Drag handle (FreshRSS feeds move on the server; other accounts are locked) -->
     <div
-      v-if="isEditMode && !feed.is_freshrss_source"
+      v-if="isEditMode && (!feed.is_freshrss_source || feed.sync_provider === 'freshrss')"
       class="drag-handle"
       draggable="true"
       :title="t('modal.feed.dragToReorder')"
@@ -112,9 +147,9 @@ function handleDragEnd() {
       <PhDotsSixVertical :size="14" />
     </div>
 
-    <!-- FreshRSS lock icon (for FreshRSS feeds in edit mode) -->
+    <!-- Lock icon for synced feeds that cannot be moved yet -->
     <div
-      v-if="isEditMode && feed.is_freshrss_source"
+      v-if="isEditMode && feed.is_freshrss_source && feed.sync_provider !== 'freshrss'"
       class="freshrss-lock"
       :title="t('setting.freshrss.feedLocked')"
     >
@@ -123,6 +158,23 @@ function handleDragEnd() {
 
     <FeedIcon :feed="feed" class="w-4 h-4" />
     <span class="truncate flex-1">{{ feed.title }}</span>
+
+    <!-- Unsent changes of a synced feed -->
+    <span
+      v-if="syncStatus"
+      class="feed-sync-state shrink-0"
+      :class="`feed-sync-state--${syncStatus.kind}`"
+      role="img"
+      :aria-label="syncStatus.label"
+      :title="syncStatus.label"
+      :data-sync-state="syncStatus.kind"
+    >
+      <PhSpinner v-if="syncStatus.kind === 'syncing'" :size="14" class="animate-spin" />
+      <PhCloudArrowUp v-else-if="syncStatus.kind === 'pending'" :size="15" />
+      <PhCloudSlash v-else-if="syncStatus.kind === 'removed'" :size="15" />
+      <PhEyeClosed v-else-if="syncStatus.kind === 'hidden'" :size="15" />
+      <PhWarningCircle v-else :size="15" weight="fill" />
+    </span>
 
     <!-- RSSHub indicator -->
     <img
@@ -165,6 +217,16 @@ function handleDragEnd() {
 
 <style scoped>
 @reference "../../style.css";
+.feed-sync-state {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+
+.feed-sync-state--failed,
+.feed-sync-state--removed {
+  color: var(--overlay-danger, #d33);
+}
+
 .feed-item {
   @apply px-2 sm:px-3 py-1.5 sm:py-2 cursor-pointer rounded-md text-xs sm:text-sm text-text-primary flex items-center gap-1 transition-colors;
 }

@@ -28,6 +28,7 @@ import (
 	"MrRSS/internal/translation"
 	"MrRSS/internal/utils/fileutil"
 	"MrRSS/internal/utils/httputil"
+	"MrRSS/internal/utils/redact"
 
 	httpSwagger "github.com/swaggo/http-swagger"
 )
@@ -100,11 +101,12 @@ func main() {
 	// In server mode, log to both stdout and file
 	f, err := os.OpenFile(logPath, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
 	if err != nil {
-		log.SetOutput(os.Stdout) // Fallback
+		log.SetOutput(redact.Writer(os.Stdout)) // Fallback
 	} else {
 		// Note: we don't close f here as it needs to stay open for logging
 		// It will be closed by OS on process exit
-		log.SetOutput(io.MultiWriter(os.Stdout, f))
+		// Access keys in feed addresses never reach the log.
+		log.SetOutput(redact.Writer(io.MultiWriter(os.Stdout, f)))
 	}
 
 	log.Println("Starting application in server mode...")
@@ -200,7 +202,11 @@ func main() {
 		} else {
 			log.Printf("Access token loaded from %s", source)
 		}
-		log.Printf("Access token: %s", token)
+		redact.Secret(token)
+		// The token itself goes to the terminal only: debug.log is kept and
+		// often attached to bug reports, and the token opens the whole API.
+		fmt.Fprintf(os.Stdout, "Access token: %s\n", token)
+		log.Printf("Access token printed to the terminal, not written to this log (source: %s)", source)
 		log.Printf("Sign in at http://%s:%s/login, or send \"Authorization: Bearer <token>\" with API requests.", *host, *port)
 		combinedHandler = serverauth.New(token).Middleware(combinedHandler)
 	}

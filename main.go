@@ -36,6 +36,7 @@ import (
 	"MrRSS/internal/utils"
 	"MrRSS/internal/utils/fileutil"
 	"MrRSS/internal/utils/httputil"
+	"MrRSS/internal/utils/redact"
 )
 
 var debugLogging = os.Getenv("MRRSS_DEBUG") != ""
@@ -136,7 +137,9 @@ func main() {
 	}
 	if f != nil {
 		defer f.Close()
-		log.SetOutput(f)
+		log.SetOutput(redact.Writer(f))
+	} else {
+		log.SetOutput(redact.Writer(os.Stderr))
 	}
 
 	log.Println("Starting application...")

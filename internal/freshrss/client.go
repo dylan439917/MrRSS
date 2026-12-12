@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -76,6 +77,9 @@ func NewClientForProvider(serverURL, username, password, provider string) *Clien
 	}
 }
 
+// ErrBadCredentials reports a server that refused the username or API password.
+var ErrBadCredentials = errors.New("the server refused the username or API password")
+
 // Login authenticates with the FreshRSS server and retrieves an auth token
 func (c *Client) Login(ctx context.Context) error {
 	data := url.Values{}
@@ -97,6 +101,9 @@ func (c *Client) Login(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%w (HTTP %d)", ErrBadCredentials, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("login returned HTTP %d", resp.StatusCode)
 	}
@@ -357,6 +364,13 @@ func (c *Client) GetStreamContents(ctx context.Context, streamID string, exclude
 		params.Set("c", continuationToken)
 	}
 
+	// FreshRSS has no stream for read items; it serves them as the reading
+	// list filtered to read ones (it= is "include target").
+	if streamID == readStateStream {
+		streamID = "user/-/state/com.google/reading-list"
+		params.Set("it", readStateStream)
+	}
+
 	// Add exclude types (xt parameter)
 	// Google Reader API allows filtering out specific states
 	for _, exclude := range excludeTypes {
@@ -385,6 +399,8 @@ func (c *Client) GetStreamContents(ctx context.Context, streamID string, exclude
 
 	return decodeGoogleReaderStreamContents(resp.Body)
 }
+
+const readStateStream = "user/-/state/com.google/read"
 
 // getMinifluxStreamContents fetches entry IDs first because Miniflux exposes
 // Google Reader item content through stream/items/contents rather than the
@@ -616,52 +632,6 @@ func (c *Client) StarBatch(ctx context.Context, itemIDs []string) error {
 // UnstarBatch removes star from articles
 func (c *Client) UnstarBatch(ctx context.Context, itemIDs []string) error {
 	return c.editTag(ctx, itemIDs, "", TagStarred)
-}
-
-// SubscribeToFeed subscribes to a new feed
-func (c *Client) SubscribeToFeed(ctx context.Context, feedURL, title string) error {
-	if c.authToken == "" {
-		return fmt.Errorf("not authenticated")
-	}
-
-	token, err := c.GetToken(ctx)
-	if err != nil {
-		return fmt.Errorf("get token: %w", err)
-	}
-
-	data := url.Values{}
-	data.Set("T", token)
-	data.Set("s", "feed/"+feedURL)
-	if title != "" {
-		data.Set("t", title)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST",
-		c.baseURL+"/reader/api/0/subscription/edit",
-		strings.NewReader(data.Encode()))
-	if err != nil {
-		return fmt.Errorf("create subscribe request: %w", err)
-	}
-
-	req.Header.Set("Authorization", "GoogleLogin auth="+c.authToken)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	// Add subscription
-	data.Set("ac", "subscribe")
-	req.Body = io.NopCloser(strings.NewReader(data.Encode()))
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("subscribe request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("subscribe failed with status %d: %s", resp.StatusCode, string(body))
-	}
-
-	return nil
 }
 
 // SyncService handles synchronization between MrRSS and FreshRSS

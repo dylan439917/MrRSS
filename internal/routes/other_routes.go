@@ -6,6 +6,7 @@ import (
 	browser "MrRSS/internal/handlers/browser"
 	"MrRSS/internal/handlers/core"
 	customcss "MrRSS/internal/handlers/custom_css"
+	feedhandlers "MrRSS/internal/handlers/feed"
 	freshrssHandler "MrRSS/internal/handlers/freshrss"
 	media "MrRSS/internal/handlers/media"
 	networkhandlers "MrRSS/internal/handlers/network"
@@ -78,4 +79,14 @@ func registerOtherRoutes(mux *http.ServeMux, h *core.Handler) {
 	mux.HandleFunc("/api/miniflux/sync", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleSync(h, w, r) })
 	mux.HandleFunc("/api/miniflux/sync-feed", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleSyncFeed(h, w, r) })
 	mux.HandleFunc("/api/miniflux/status", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleSyncStatus(h, w, r) })
+
+	// Reader accounts: subscription management
+	mux.HandleFunc("/api/reader/accounts", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleReaderAccounts(h, w, r) })
+	mux.HandleFunc("/api/reader/categories", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleReaderCategories(h, w, r) })
+	mux.HandleFunc("/api/reader/subscriptions", func(w http.ResponseWriter, r *http.Request) { freshrssHandler.HandleAddReaderSubscription(h, w, r) })
+	mux.HandleFunc("/api/reader/feed-edits/retry", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleRetrySyncedFeedEdit(h, w, r) })
+	mux.HandleFunc("/api/reader/feed-edits/discard", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleDiscardSyncedFeedEdit(h, w, r) })
+	mux.HandleFunc("/api/reader/feeds/unsubscribe", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleUnsubscribeSyncedFeed(h, w, r) })
+	mux.HandleFunc("/api/reader/categories/rename", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleRenameSyncedCategory(h, w, r) })
+	mux.HandleFunc("/api/reader/categories/delete", func(w http.ResponseWriter, r *http.Request) { feedhandlers.HandleDeleteSyncedCategory(h, w, r) })
 }
