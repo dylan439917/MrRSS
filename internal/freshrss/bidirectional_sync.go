@@ -88,9 +88,8 @@ func (s *BidirectionalSyncService) syncWithTimeout(ctx context.Context, pullTime
 
 	pushCtx, cancelPush := context.WithTimeout(ctx, pushTimeout)
 	defer cancelPush()
-	// Explicit queued changes can still be sent after a partial pull. Comparing
-	// entire libraries requires a successful pull to avoid overwriting remote state.
-	pushed, pushErr := s.pushToServer(pushCtx, result.PullSuccess)
+	// Queued changes are sent even after a partial pull.
+	pushed, pushErr := s.pushToServer(pushCtx)
 	if pushErr == nil {
 		pushErr = pushCtx.Err()
 	}
@@ -841,149 +840,25 @@ func isGoogleReaderState(category, state string) bool {
 
 // pushToServer pushes local changes to FreshRSS server
 // This compares local vs remote state and immediately syncs any differences
-func (s *BidirectionalSyncService) pushToServer(ctx context.Context, reconcile bool) (int, error) {
+func (s *BidirectionalSyncService) pushToServer(ctx context.Context) (int, error) {
 	// Subscription edits made offline or interrupted earlier.
 	editsApplied, err := s.pushPendingFeedEdits(ctx)
 	if err != nil {
 		return editsApplied, fmt.Errorf("push feed edits: %w", err)
 	}
+	// Read and starred changes reach the server only as the explicit actions
+	// queued when they were made (every bulk action in the interface queues
+	// them too). The local library is not compared with the server and
+	// pushed wholesale: FreshRSS is authoritative, and such a comparison
+	// would also send changes nobody made on purpose (automatic
+	// mark-as-read, old differences), or undo changes made on another device
+	// since the pull.
 	pending, err := s.db.GetPendingSyncChanges(500, s.provider)
 	if err != nil {
-		return 0, fmt.Errorf("get queued changes: %w", err)
+		return editsApplied, fmt.Errorf("get queued changes: %w", err)
 	}
-	totalChanges, err := s.pushPendingItems(ctx, pending)
-	totalChanges += editsApplied
-	if err != nil || !reconcile {
-		return totalChanges, err
-	}
-
-	// Get all FreshRSS feeds
-	feeds, err := s.db.GetFeeds()
-	if err != nil {
-		return totalChanges, fmt.Errorf("get feeds: %w", err)
-	}
-
-	// Filter to only FreshRSS feeds
-	freshRSSFeeds := make([]models.Feed, 0)
-	for _, feed := range feeds {
-		if feed.IsFreshRSSSource && feed.SyncProvider == s.provider {
-			freshRSSFeeds = append(freshRSSFeeds, feed)
-		}
-	}
-
-	if len(freshRSSFeeds) == 0 {
-		log.Printf("[Push] No FreshRSS feeds to sync")
-		return totalChanges, nil
-	}
-
-	log.Printf("[Push] Checking %d FreshRSS feeds for local changes to push", len(freshRSSFeeds))
-
-	// Get remote read and starred articles
-	remoteReadArticles := make(map[string]bool)    // URL -> is read
-	remoteStarredArticles := make(map[string]bool) // URL -> is starred
-
-	// Fetch remote read status (fetch all with pagination)
-	readArticles, err := s.fetchAllArticles(ctx, "user/-/state/com.google/read", 10000)
-	if err != nil {
-		return totalChanges, fmt.Errorf("fetch remote read state: %w", err)
-	}
-	for _, article := range readArticles {
-		remoteReadArticles[article.URL] = true
-	}
-
-	// Fetch remote starred status (fetch all with pagination)
-	starredArticles, err := s.fetchAllArticles(ctx, "user/-/state/com.google/starred", 10000)
-	if err != nil {
-		return totalChanges, fmt.Errorf("fetch remote starred state: %w", err)
-	}
-	for _, article := range starredArticles {
-		remoteStarredArticles[article.URL] = true
-	}
-
-	// For each FreshRSS feed, check articles and sync differences
-	readIDs := make([]string, 0)
-	starIDs := make([]string, 0)
-
-	for _, feed := range freshRSSFeeds {
-		// Get all articles for this feed (increased limit from 1000 to 10000)
-		// Use pagination to get ALL articles if needed
-		allArticles := make([]models.Article, 0)
-		offset := 0
-		limit := 10000
-
-		for {
-			if err := ctx.Err(); err != nil {
-				return totalChanges, err
-			}
-			articles, err := s.db.GetArticles("all", feed.ID, "", false, limit, offset)
-			if err != nil {
-				return totalChanges, fmt.Errorf("get local articles: %w", err)
-			}
-
-			if len(articles) == 0 {
-				break
-			}
-
-			allArticles = append(allArticles, articles...)
-
-			// If we got fewer articles than the limit, we've reached the end
-			if len(articles) < limit {
-				break
-			}
-
-			offset += limit
-			log.Printf("[Push] Fetched batch of %d articles for feed %s (total: %d)",
-				len(articles), feed.Title, len(allArticles))
-		}
-
-		log.Printf("[Push] Total %d articles to check for feed %s", len(allArticles), feed.Title)
-
-		for _, article := range allArticles {
-			// Use FreshRSS Item ID if available, otherwise fall back to URL
-			identifier := article.URL
-			if article.FreshRSSItemID != "" {
-				identifier = article.FreshRSSItemID
-			}
-
-			// The server is authoritative. After a successful pull, local
-			// read or starred state the server lacks comes from local bulk
-			// actions and is sent; the server having read or starred state
-			// the local copy lacks means it changed after the pull (another
-			// device), and that is left for the next pull rather than undone.
-			// Explicit unread and unstar actions reach the server through the
-			// sync queue.
-			if article.IsRead && !remoteReadArticles[article.URL] {
-				readIDs = append(readIDs, identifier)
-			}
-			if article.IsFavorite && !remoteStarredArticles[article.URL] {
-				starIDs = append(starIDs, identifier)
-			}
-		}
-	}
-
-	// Execute batch operations
-	if len(readIDs) > 0 {
-		log.Printf("[Push] Marking %d articles as read (local has read, remote doesn't)", len(readIDs))
-		if err := s.client.MarkAsReadBatch(ctx, readIDs); err != nil {
-			log.Printf("[Push] ERROR marking as read: %v", err)
-			return totalChanges, fmt.Errorf("mark read batch: %w", err)
-		}
-		log.Printf("[Push] Successfully marked %d articles as read", len(readIDs))
-		totalChanges += len(readIDs)
-	}
-
-	if len(starIDs) > 0 {
-		log.Printf("[Push] Starring %d articles (local has starred, remote doesn't)", len(starIDs))
-		if err := s.client.StarBatch(ctx, starIDs); err != nil {
-			log.Printf("[Push] ERROR starring: %v", err)
-			return totalChanges, fmt.Errorf("star batch: %w", err)
-		}
-		log.Printf("[Push] Successfully starred %d articles", len(starIDs))
-		totalChanges += len(starIDs)
-	}
-
-	log.Printf("[Push] Total %d changes synced to server", totalChanges)
-	return totalChanges, nil
+	pushed, err := s.pushPendingItems(ctx, pending)
+	return pushed + editsApplied, err
 }
 
 // pushPendingItems pushes items that failed previously (from the queue)

@@ -329,7 +329,7 @@ func TestAHealthySyncAgainstFreshRSSSucceeds(t *testing.T) {
 	}
 }
 
-func TestReconcilingNeverUndoesTheServer(t *testing.T) {
+func TestSyncSendsOnlyQueuedChanges(t *testing.T) {
 	f, s, db := healthyLibrary(t)
 	ctx := context.Background()
 	// Changed on another device after the pull: read and starred on the
@@ -345,19 +345,27 @@ func TestReconcilingNeverUndoesTheServer(t *testing.T) {
 	}
 	f.tagEdits = nil
 	f.mu.Unlock()
-	// Marked read here in bulk, without the sync queue.
+	// Marked read here without the queue, as automatic mark-as-read does.
 	if _, err := db.Exec("UPDATE articles SET is_read = 1 WHERE url = 'https://site.example/3/3'"); err != nil {
+		t.Fatal(err)
+	}
+	// Starred here by the user: queued.
+	var id int64
+	if err := db.QueryRow("SELECT id FROM articles WHERE url = 'https://site.example/1/3'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.EnqueueSyncChange(id, "https://site.example/1/3", database.SyncActionStar); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.client.Login(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.pushToServer(ctx, true); err != nil {
+	if _, err := s.pushToServer(ctx); err != nil {
 		t.Fatal(err)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if strings.Join(f.tagEdits, ";") != "a=user/-/state/com.google/read r= i=1" {
-		t.Fatalf("edit-tag requests %q: only the local bulk read may be sent", f.tagEdits)
+	if strings.Join(f.tagEdits, ";") != "a=user/-/state/com.google/starred r= i=1" {
+		t.Fatalf("edit-tag requests %q: only the queued star may be sent", f.tagEdits)
 	}
 }
