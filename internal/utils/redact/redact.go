@@ -5,6 +5,8 @@ package redact
 import (
 	"io"
 	"regexp"
+	"strings"
+	"sync"
 )
 
 // secretParam matches the value of a query parameter that commonly carries a
@@ -15,9 +17,32 @@ var secretParam = regexp.MustCompile(`(?i)((?:[?&]|\\u0026|&amp;)(?:key|code|acc
 // Mask is what a hidden value is replaced with.
 const Mask = "***"
 
-// String returns s with credential values in URLs masked.
+var (
+	secretsMu sync.RWMutex
+	secrets   []string
+)
+
+// Secret registers a value that must never appear in masked text, such as
+// the server's access token. Values shorter than 8 characters are ignored.
+func Secret(value string) {
+	if len(value) < 8 {
+		return
+	}
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	secrets = append(secrets, value)
+}
+
+// String returns s with credential values in URLs, and registered secrets,
+// masked.
 func String(s string) string {
-	return secretParam.ReplaceAllString(s, "${1}"+Mask)
+	s = secretParam.ReplaceAllString(s, "${1}"+Mask)
+	secretsMu.RLock()
+	defer secretsMu.RUnlock()
+	for _, secret := range secrets {
+		s = strings.ReplaceAll(s, secret, Mask)
+	}
+	return s
 }
 
 type writer struct{ w io.Writer }

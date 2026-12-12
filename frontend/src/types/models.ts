@@ -81,6 +81,8 @@ export interface Feed {
   sync_error?: string;
   /** Set when the feed left the server's subscription list. */
   remote_state?: 'hidden' | 'removed';
+  /** A synced feed in the server's default category (named in its language). */
+  in_default_category?: boolean;
   // Statistics
   latest_article_time?: string; // Latest article publish time
   articles_per_month?: number; // Average articles per month (calculated from last 90 days)

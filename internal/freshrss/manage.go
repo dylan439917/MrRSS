@@ -50,10 +50,6 @@ func serverFailure(err error) error {
 	return &ManageError{Reason: reason, Err: err}
 }
 
-// The server's default category. FreshRSS names it "Uncategorized" in the
-// API; it cannot be renamed or deleted.
-const defaultCategory = "Uncategorized"
-
 // syncedFeed returns a feed of this account that the server knows.
 func (s *BidirectionalSyncService) syncedFeed(feedID int64) (*models.Feed, error) {
 	feed, err := s.db.GetFeedByID(feedID)
@@ -194,6 +190,9 @@ type CategoryOutcome struct {
 	Category string `json:"category"`
 	// Moved counts subscriptions moved to the default category by a deletion.
 	Moved int `json:"moved"`
+	// DefaultCategory is the server's name of the default category the
+	// subscriptions moved to ("未分类" on a Chinese account).
+	DefaultCategory string `json:"default_category,omitempty"`
 }
 
 // serverCategoryOf finds the server category shown locally as localName: the
@@ -259,7 +258,7 @@ func (s *BidirectionalSyncService) prepareCategoryChange(ctx context.Context, lo
 	if err != nil {
 		return "", nil, err
 	}
-	if name == defaultCategory {
+	if isDefaultCategory(name) {
 		return "", nil, refuse("default_category", "the default category cannot be changed")
 	}
 	return name, subs, nil
@@ -317,7 +316,7 @@ func (s *BidirectionalSyncService) RenameCategory(ctx context.Context, localName
 	if err != nil {
 		return CategoryOutcome{}, serverFailure(err)
 	}
-	taken := strings.EqualFold(newName, defaultCategory)
+	taken := isDefaultCategory(newName)
 	for _, folder := range folders {
 		if folder.Name != from && strings.EqualFold(folder.Name, newName) {
 			taken = true
@@ -368,13 +367,17 @@ func (s *BidirectionalSyncService) DeleteCategory(ctx context.Context, localName
 	if err != nil {
 		return CategoryOutcome{}, serverFailure(err)
 	}
-	moved := 0
+	moved, defaultName := 0, ""
 	for _, before := range subs {
-		if subscriptionCategory(before) == name && findByID(after, before.ID) != nil {
+		if subscriptionCategory(before) != name {
+			continue
+		}
+		if sub := findByID(after, before.ID); sub != nil {
 			moved++
+			defaultName = subscriptionCategory(*sub)
 		}
 	}
 	log.Printf("[Reader] Deleted a category on the server; %d subscriptions moved to the default category", moved)
 	s.finishCategoryChange(ctx, after, name, "")
-	return CategoryOutcome{Moved: moved}, nil
+	return CategoryOutcome{Moved: moved, DefaultCategory: defaultName}, nil
 }

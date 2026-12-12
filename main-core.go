@@ -202,7 +202,11 @@ func main() {
 		} else {
 			log.Printf("Access token loaded from %s", source)
 		}
-		log.Printf("Access token: %s", token)
+		redact.Secret(token)
+		// The token itself goes to the terminal only: debug.log is kept and
+		// often attached to bug reports, and the token opens the whole API.
+		fmt.Fprintf(os.Stdout, "Access token: %s\n", token)
+		log.Printf("Access token printed to the terminal, not written to this log (source: %s)", source)
 		log.Printf("Sign in at http://%s:%s/login, or send \"Authorization: Bearer <token>\" with API requests.", *host, *port)
 		combinedHandler = serverauth.New(token).Middleware(combinedHandler)
 	}

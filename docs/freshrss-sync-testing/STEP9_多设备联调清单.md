@@ -16,10 +16,10 @@
 ### 1. 在 FreshRSS 上建测试账户
 
 1. 用管理员账户登录 https://reader.zhengfen.top ，进入「管理 → 用户管理」，新建用户：
-   - 用户名：`mrrss-test`
+   - 用户名：`mrrss_test`
    - 密码：自己定
-2. 退出，用 `mrrss-test` 登录。进入「配置 → 账户」，设置 **API 密码**（和登录密码不同，后面要用）。
-3. 在 `mrrss-test` 账户里建一个分类 `测试A`，并添加 3 个订阅。随便哪 3 个公开订阅源都可以，例如：
+2. 退出，用 `mrrss_test` 登录。进入「配置 → 账户」，设置 **API 密码**（和登录密码不同，后面要用）。
+3. 在 `mrrss_test` 账户里建一个分类 `测试A`，并添加 3 个订阅。随便哪 3 个公开订阅源都可以，例如：
    - `https://www.ruanyifeng.com/blog/atom.xml` → 放进 `测试A`
    - `https://sspai.com/feed` → 放进 `测试A`
    - `https://github.com/FreshRSS/FreshRSS/releases.atom` → 放进默认分类
@@ -28,7 +28,7 @@
 
 添加账户 → 选 FreshRSS（Google Reader API）：
 - 服务器：`https://reader.zhengfen.top/api/greader.php`
-- 用户名：`mrrss-test`
+- 用户名：`mrrss_test`
 - 密码：上面设置的 **API 密码**
 
 Fiery Feeds 支持同时登录多个账户，你原来的账户不受影响。
@@ -46,7 +46,7 @@ cd ~/MrRSS-test-src/frontend && npm ci && npm run build
 ```
 
 ```bash
-cd ~/MrRSS-test-src && go build -tags server -o mrrss-test .
+cd ~/MrRSS-test-src && go build -tags server -o mrrss_test .
 ```
 
 ```bash
@@ -57,7 +57,7 @@ cd ~/MrRSS-test-src && ./mrrss-test --port 1365 --data-dir ~/MrRSS-test-data
 
 在测试版 MrRSS 里进入「设置 → 插件 → FreshRSS」：
 - 服务器：`https://reader.zhengfen.top`
-- 用户名：`mrrss-test`
+- 用户名：`mrrss_test`
 - API 密码：同上
 
 保存后点一次「同步」。
@@ -134,8 +134,8 @@ cd ~/MrRSS-test-src && ./mrrss-test --port 1365 --data-dir ~/MrRSS-test-data
 rm -rf ~/MrRSS-test-data ~/MrRSS-test-src
 ```
 
-3. Fiery Feeds：删除 `mrrss-test` 账户。
-4. FreshRSS：用管理员登录，在「管理 → 用户管理」删除 `mrrss-test`。
+3. Fiery Feeds：删除 `mrrss_test` 账户。
+4. FreshRSS：用管理员登录，在「管理 → 用户管理」删除 `mrrss_test`。
 
 ---
 

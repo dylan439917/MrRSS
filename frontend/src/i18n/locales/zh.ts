@@ -664,8 +664,9 @@ const zh: TranslationMessages = {
         deleteCategory: '删除分类',
         deleteCategoryTitle: '从 {service} 删除分类「{name}」？',
         deleteCategoryMessage:
-          '分类会从 {service} 删除，其他设备也会看到这一变化。其中的 {count} 个订阅会移到默认分类（Uncategorized），订阅和文章都会保留。',
-        deleted: '已从 {service} 删除分类，{count} 个订阅移到了默认分类',
+          '分类会从 {service} 删除，其他设备也会看到这一变化。其中的 {count} 个订阅会移到 {service} 的默认分类，订阅和文章都会保留。',
+        deleted: '已从 {service} 删除分类，{count} 个订阅移到了「{category}」',
+        defaultCategory: '默认分类',
         deleteFailed: '分类没有删除：{reason}',
         reasons: {
           rejected: '{service} 拒绝了此操作。',
@@ -720,7 +721,8 @@ const zh: TranslationMessages = {
           invalid_request: '请求无效。',
           invalid_url: '请输入 http 或 https 开头的订阅地址。',
           rsshub_disabled: '请先在设置中开启 RSSHub 并填写地址。未添加任何订阅。',
-          rsshub_route_not_found: 'RSSHub 没有这个路由，请检查路由。未添加任何订阅。',
+          rsshub_route_not_found:
+            'RSSHub 返回「找不到」：路由不存在，或访问密钥不对（有的 RSSHub 对错误密钥也返回「找不到」）。未添加任何订阅。',
           rsshub_denied: 'RSSHub 拒绝了访问密钥，请在设置中检查 RSSHub 密钥。未添加任何订阅。',
           sync_running: '{service} 正在同步，请稍后再试。',
           network: '无法连接 MrRSS，未添加任何订阅。',

@@ -112,6 +112,17 @@ describe('editing a FreshRSS feed', () => {
     wrapper.unmount();
   });
 
+  it('shows a feed in the server default category under the default choice', async () => {
+    const { wrapper } = mountEdit(() => json({ sync_state: 'synced' }), undefined, {
+      ...syncedFeed,
+      category: '未分类',
+      in_default_category: true,
+    });
+    await flushPromises();
+    expect(wrapper.getComponent(CategorySelector).props('categorySelection')).toBe('');
+    wrapper.unmount();
+  });
+
   it('saves and reports what the server confirmed', async () => {
     const toast = vi.spyOn(window, 'showToast');
     const { wrapper, sent } = mountEdit(() =>

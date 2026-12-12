@@ -106,9 +106,15 @@ export function useReaderAccounts() {
         categoriesState.value = 'error';
         return;
       }
-      const folders: { id: string; name: string }[] = await res.json();
+      const folders: { id: string; name: string; default?: boolean }[] = await res.json();
       if (requestId !== categoriesRequest) return;
-      remoteCategories.value = folders.map((folder) => folder.name).filter(Boolean);
+      // The default category is offered as its own choice ("FreshRSS default
+      // category"); listing it again by name ("未分类") would look like a
+      // second category.
+      remoteCategories.value = folders
+        .filter((folder) => !folder.default)
+        .map((folder) => folder.name)
+        .filter(Boolean);
       categoriesState.value = 'ready';
     } catch {
       if (requestId !== categoriesRequest) return;

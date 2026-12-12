@@ -17,6 +17,9 @@ import (
 type Folder struct {
 	ID   string `json:"id"`   // user/-/label/<name>
 	Name string `json:"name"` // <name>
+	// Default marks the server's default category, named in the account's
+	// language ("未分类" in Chinese).
+	Default bool `json:"default,omitempty"`
 }
 
 // ErrServerRejected reports a write the server refused. FreshRSS answers
@@ -109,7 +112,7 @@ func (c *Client) ListFolders(ctx context.Context) ([]Folder, error) {
 			continue
 		}
 		if name := folderName(tag.ID); name != "" {
-			folders = append(folders, Folder{ID: tag.ID, Name: name})
+			folders = append(folders, Folder{ID: tag.ID, Name: name, Default: isDefaultCategory(name)})
 		}
 	}
 	return folders, nil

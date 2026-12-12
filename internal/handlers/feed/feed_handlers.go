@@ -3,6 +3,7 @@ package feed
 import (
 	"MrRSS/internal/database"
 	"MrRSS/internal/freshrss"
+	"MrRSS/internal/utils/redact"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -57,6 +58,14 @@ func HandleFeeds(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 			feeds[i].SyncState = "synced"
 		}
 		feeds[i].RemoteState = remoteStates[feeds[i].ID]
+		if feeds[i].IsFreshRSSSource {
+			// A reader account's address can carry an access key (RSSHub's
+			// key=). It cannot be changed here, so the interface never needs
+			// the real value.
+			feeds[i].URL = redact.String(feeds[i].URL)
+			feeds[i].Link = redact.String(feeds[i].Link)
+			feeds[i].InDefaultCategory = freshrss.IsDefaultCategoryName(feeds[i].Category)
+		}
 		tags, _ := h.DB.GetFeedTags(feeds[i].ID)
 		feeds[i].Tags = tags
 		// Clear sensitive password fields before sending to frontend

@@ -1,6 +1,7 @@
 package freshrss
 
 import (
+	"MrRSS/internal/database"
 	"errors"
 	"fmt"
 	"log"
@@ -120,11 +121,23 @@ func HandleSyncStatus(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 		pendingCount = 0
 	}
 
+	failedEdits := 0
 	// Get failed items
 	failedItems, err := h.DB.GetFailedSyncItems(10, provider)
 	if err != nil {
 		log.Printf("Error getting failed sync items: %v", err)
 		failedItems = nil
+	}
+
+	// Subscription edits waiting for the server count too.
+	if edits, err := h.DB.ListReaderFeedEdits(provider, ""); err == nil {
+		for _, edit := range edits {
+			if edit.State == database.ReaderOperationPending {
+				pendingCount++
+			} else {
+				failedEdits++
+			}
+		}
 	}
 
 	// Get last sync time from settings
@@ -139,7 +152,7 @@ func HandleSyncStatus(h *core.Handler, w http.ResponseWriter, r *http.Request) {
 
 	response.JSON(w, map[string]interface{}{
 		"pending_changes": pendingCount,
-		"failed_items":    len(failedItems),
+		"failed_items":    len(failedItems) + failedEdits,
 		"last_sync_time":  lastSyncTime,
 		"last_error":      lastError,
 		"is_syncing":      freshrss.IsSyncRunning(h.DB, provider),

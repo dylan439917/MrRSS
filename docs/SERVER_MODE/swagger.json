@@ -7819,6 +7819,10 @@
                     "description": "Category is the category's new local name; empty after a deletion.",
                     "type": "string"
                 },
+                "default_category": {
+                    "description": "DefaultCategory is the server's name of the default category the\nsubscriptions moved to (\"未分类\" on a Chinese account).",
+                    "type": "string"
+                },
                 "moved": {
                     "description": "Moved counts subscriptions moved to the default category by a deletion.",
                     "type": "integer"
@@ -7853,6 +7857,10 @@
         "freshrss.Folder": {
             "type": "object",
             "properties": {
+                "default": {
+                    "description": "Default marks the server's default category, named in the account's\nlanguage (\"未分类\" in Chinese).",
+                    "type": "boolean"
+                },
                 "id": {
                     "description": "user/-/label/\u003cname\u003e",
                     "type": "string"
@@ -8249,6 +8257,10 @@
                 "image_url": {
                     "description": "New field",
                     "type": "string"
+                },
+                "in_default_category": {
+                    "description": "InDefaultCategory is set for a synced feed in the server's default\ncategory, whatever its name in the account's language; computed.",
+                    "type": "boolean"
                 },
                 "is_freshrss_source": {
                     "description": "FreshRSS integration",

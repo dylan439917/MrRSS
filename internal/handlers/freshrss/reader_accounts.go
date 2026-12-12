@@ -1,6 +1,7 @@
 package freshrss
 
 import (
+	"MrRSS/internal/utils/redact"
 	"context"
 	"encoding/json"
 	"errors"
@@ -217,6 +218,9 @@ func HandleAddReaderSubscription(h *core.Handler, w http.ResponseWriter, r *http
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
 	result, err := service.AddRemoteSubscription(ctx, freshrss.RemoteSubscriptionRequest{URL: req.URL, Title: req.Title, Category: req.Category})
+	if result != nil {
+		result.URL = redact.String(result.URL) // may carry an RSSHub key
+	}
 	switch {
 	case errors.Is(err, freshrss.ErrAlreadySubscribed):
 		w.Header().Set("Content-Type", "application/json")

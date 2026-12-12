@@ -14,6 +14,7 @@ import (
 	"MrRSS/internal/handlers/core"
 	"MrRSS/internal/handlers/response"
 	"MrRSS/internal/models"
+	"MrRSS/internal/utils/redact"
 	"MrRSS/internal/utils/urlutil"
 )
 
@@ -46,8 +47,11 @@ func failSynced(w http.ResponseWriter, status int, reason, message string) {
 // Providers whose subscription edits were verified against the server.
 var editableProviders = map[string]bool{"freshrss": true}
 
+// sameAddress compares addresses as the interface shows them: the feed list
+// masks access keys, so an unchanged address comes back masked.
 func sameAddress(a, b string) bool {
-	return strings.TrimRight(urlutil.NormalizeFeedURL(a), "/") == strings.TrimRight(urlutil.NormalizeFeedURL(b), "/")
+	norm := func(u string) string { return redact.String(strings.TrimRight(urlutil.NormalizeFeedURL(u), "/")) }
+	return norm(a) == norm(b)
 }
 
 // readerEditor returns a service for the feed's account and whether it may

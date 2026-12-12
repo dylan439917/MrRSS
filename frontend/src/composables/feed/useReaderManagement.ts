@@ -160,7 +160,11 @@ export function useReaderManagement() {
     }
     await store.fetchFeeds();
     window.showToast(
-      t('modal.feed.manage.deleted', { service, count: Number(body?.moved) || 0 }),
+      t('modal.feed.manage.deleted', {
+        service,
+        count: Number(body?.moved) || 0,
+        category: (body?.default_category as string) || t('modal.feed.manage.defaultCategory'),
+      }),
       'success'
     );
     return true;

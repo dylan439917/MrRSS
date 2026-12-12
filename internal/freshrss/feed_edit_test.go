@@ -29,7 +29,7 @@ func editLikeFreshRSS(r *http.Request, f *fakeReader) (int, string) {
 			f.addFolder(name)
 			f.subs[i].Categories = []Category{{ID: a, Label: name}}
 		} else if r.PostForm.Get("r") != "" {
-			f.subs[i].Categories = []Category{{ID: folderID("Uncategorized"), Label: "Uncategorized"}}
+			f.subs[i].Categories = []Category{{ID: folderID(f.defaultCategory()), Label: f.defaultCategory()}}
 		}
 		return 200, "OK"
 	}
@@ -313,5 +313,61 @@ func TestUnreachableServerIsNotReportedAsALoginFailure(t *testing.T) {
 	}
 	if out.State != FeedPending || out.Reason != "unreachable" {
 		t.Fatalf("outcome %+v, want pending/unreachable", out)
+	}
+}
+
+// A Chinese FreshRSS account names its default category "未分类".
+func chineseFixture(t *testing.T) editFixture {
+	t.Helper()
+	f := &fakeReader{
+		defaultName: "未分类",
+		folders:     []string{"未分类", "Tech"},
+		subs: []Subscription{
+			{ID: "feed/3", Title: "Blog", URL: "https://blog.example/rss", Categories: []Category{{ID: folderID("Tech"), Label: "Tech"}}},
+			{ID: "feed/4", Title: "Other", URL: "https://other.example/rss", Categories: []Category{{ID: folderID("未分类"), Label: "未分类"}}},
+		},
+		onEdit: editLikeFreshRSS,
+	}
+	s, db := newRemoteTest(t, f)
+	if _, err := s.createFeedsFromSubscriptions(context.Background(), f.subs); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := db.QueryRow("SELECT id FROM feeds WHERE freshrss_stream_id = 'feed/3'").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return editFixture{f, s, db, id}
+}
+
+func TestMovingToTheDefaultCategoryOfAChineseAccount(t *testing.T) {
+	x := chineseFixture(t)
+	for _, target := range []string{"", "未分类"} {
+		x.f.subs[0].Categories = []Category{{ID: folderID("Tech"), Label: "Tech"}}
+		x.pull(t)
+		out, err := x.s.EditFeed(context.Background(), x.feedID, FeedEditRequest{Category: ptr(target)})
+		if err != nil || out.State != FeedSynced {
+			t.Fatalf("move to %q: %+v %v", target, out, err)
+		}
+		if got := subscriptionCategory(x.f.subs[0]); got != "未分类" {
+			t.Fatalf("server category %q", got)
+		}
+	}
+}
+
+func TestTheDefaultCategoryOfAChineseAccountIsProtected(t *testing.T) {
+	x := chineseFixture(t)
+	ctx := context.Background()
+	if _, err := x.s.RenameCategory(ctx, "未分类", "收件箱"); reason(err) != "default_category" {
+		t.Fatalf("rename: %v", err)
+	}
+	if _, err := x.s.DeleteCategory(ctx, "未分类"); reason(err) != "default_category" {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := x.s.RenameCategory(ctx, "Tech", "未分类"); reason(err) != "category_exists" {
+		t.Fatalf("rename onto the default: %v", err)
+	}
+	out, err := x.s.DeleteCategory(ctx, "Tech")
+	if err != nil || out.Moved != 1 || out.DefaultCategory != "未分类" {
+		t.Fatalf("delete Tech: %+v %v", out, err)
 	}
 }

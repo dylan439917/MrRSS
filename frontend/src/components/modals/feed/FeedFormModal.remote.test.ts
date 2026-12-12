@@ -34,7 +34,7 @@ function setup(subscribe: Handler, accountList = accounts) {
     if (url.startsWith('/api/reader/categories')) {
       return json([
         { id: 'user/-/label/News', name: 'News' },
-        { id: 'user/-/label/Uncategorized', name: 'Uncategorized' },
+        { id: 'user/-/label/未分类', name: '未分类', default: true },
       ]);
     }
     if (url === '/api/reader/subscriptions') return subscribe(url, init);
@@ -90,7 +90,9 @@ describe('adding a subscription to a reader account', () => {
     expect(options[2].disabled).toBe(true);
 
     const categories = wrapper.getComponent(CategorySelector);
-    expect(categories.props('existingCategories')).toEqual(['News', 'Uncategorized']);
+    // The default category ("未分类" on a Chinese server) is the default
+    // choice, not a second entry.
+    expect(categories.props('existingCategories')).toEqual(['News']);
     expect(categories.props('defaultLabel')).toBe('FreshRSS default category');
     // Scripts, XPath and email depend on local fetching.
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
@@ -155,7 +157,7 @@ describe('adding a subscription to a reader account', () => {
 
   it.each([
     ['rsshub_denied', 'RSSHub refused the access key'],
-    ['rsshub_route_not_found', 'RSSHub has no such route'],
+    ['rsshub_route_not_found', 'or the access key is wrong'],
     ['rsshub_disabled', 'Turn on RSSHub'],
   ])('explains %s', async (reason, text) => {
     const { wrapper } = setup(() => json({ success: false, reason, message: 'x' }, 400));

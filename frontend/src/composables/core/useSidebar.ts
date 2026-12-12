@@ -5,7 +5,7 @@ import { openInBrowser } from '@/utils/browser';
 import { useSidebarSort } from '@/composables/ui/useSidebarSort';
 import { useSettings } from '@/composables/core/useSettings';
 import type { Feed } from '@/types/models';
-import { serverCategoryName, useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
+import { useSyncedFeedEdits } from '@/composables/feed/useSyncedFeedEdits';
 import { useReaderManagement } from '@/composables/feed/useReaderManagement';
 
 interface TreeNode {
@@ -242,7 +242,7 @@ export function useSidebar() {
     const feeds = store.feeds.filter((feed) => feed.category === categoryName);
     return (
       feeds.length > 0 &&
-      serverCategoryName(categoryName) !== 'Uncategorized' &&
+      !feeds.some((feed) => feed.in_default_category) &&
       feeds.every(
         (feed) =>
           feed.is_freshrss_source &&

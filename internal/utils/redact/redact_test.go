@@ -30,3 +30,11 @@ func TestWriter(t *testing.T) {
 		t.Fatalf("got %q", buf.String())
 	}
 }
+
+func TestSecret(t *testing.T) {
+	Secret("short")
+	Secret("tok-0123456789abcdef")
+	if got := String("Access token: tok-0123456789abcdef; short"); got != "Access token: ***; short" {
+		t.Fatalf("got %q", got)
+	}
+}

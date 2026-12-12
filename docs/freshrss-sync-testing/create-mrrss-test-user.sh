@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# 在 FreshRSS 服务器上建立 MrRSS 联调专用测试账户 mrrss-test。
+# 在 FreshRSS 服务器上建立 MrRSS 联调专用测试账户 mrrss_test。
 # 只新增这个账户，不改动其他账户、系统配置、Caddy 或网络设置。
 # 登录密码和 API 密码在服务器上随机生成，只显示一次，不会写进任何文件。
 set -euo pipefail
 
-TEST_USER=mrrss-test
+# 用下划线：FreshRSS 网页端新建带连字符的用户名会出错（联调时实测）。
+TEST_USER=mrrss_test
 
 # 找到 FreshRSS：可用 FR_DIR=/path/to/FreshRSS 指定直接安装的目录，
 # 否则自动寻找名字里带 freshrss 的 Docker 容器。

@@ -701,9 +701,9 @@ const en: TranslationMessages = {
         deleteCategory: 'Delete category',
         deleteCategoryTitle: 'Delete the category “{name}” on {service}?',
         deleteCategoryMessage:
-          'The category is deleted on {service}, and other devices see the change. Its {count} subscriptions move to the default category (Uncategorized) and keep their articles.',
-        deleted:
-          'Deleted the category on {service}; {count} subscriptions moved to the default category',
+          'The category is deleted on {service}, and other devices see the change. Its {count} subscriptions move to the {service} default category and keep their articles.',
+        deleted: 'Deleted the category on {service}; {count} subscriptions moved to “{category}”',
+        defaultCategory: 'the default category',
         deleteFailed: 'Category not deleted: {reason}',
         reasons: {
           rejected: '{service} refused the change.',
@@ -767,7 +767,8 @@ const en: TranslationMessages = {
           invalid_url: 'Enter an http or https feed address.',
           rsshub_disabled:
             'Turn on RSSHub and set its address in Settings first. Nothing was added.',
-          rsshub_route_not_found: 'RSSHub has no such route. Check the route; nothing was added.',
+          rsshub_route_not_found:
+            'RSSHub answered “not found”: the route does not exist, or the access key is wrong (some RSSHub setups answer “not found” for a wrong key too). Nothing was added.',
           rsshub_denied:
             'RSSHub refused the access key. Check the RSSHub key in Settings; nothing was added.',
           sync_running: 'A {service} sync is running. Try again in a moment.',

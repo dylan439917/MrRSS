@@ -194,7 +194,7 @@ describe('synced category menu', () => {
     useAppStore().feeds = [synced({}), synced({ id: 2, freshrss_stream_id: 'feed/2' })];
     reply = (url) =>
       url === '/api/reader/categories/delete'
-        ? new Response(JSON.stringify({ category: '', moved: 2 }))
+        ? new Response(JSON.stringify({ category: '', moved: 2, default_category: '未分类' }))
         : new Response('[]');
     const menu = await openMenu('category', 'News');
     await menu.callback('deleteSynced', 'News');
@@ -205,18 +205,18 @@ describe('synced category menu', () => {
       { url: '/api/reader/categories/delete', body: { category: 'News' } },
     ]);
     expect(last()).toEqual([
-      'modal.feed.manage.deleted {"service":"FreshRSS","count":2}',
+      'modal.feed.manage.deleted {"service":"FreshRSS","count":2,"category":"未分类"}',
       'success',
     ]);
   });
 
   it('leaves the default category and mixed categories alone', async () => {
     useAppStore().feeds = [
-      synced({ category: 'Uncategorized' }),
+      synced({ category: '未分类', in_default_category: true }),
       synced({ id: 2, category: 'Mixed' }),
       { id: 3, title: 'Local', url: 'https://l.example', category: 'Mixed' } as Feed,
     ];
-    for (const category of ['Uncategorized', 'Mixed']) {
+    for (const category of ['未分类', 'Mixed']) {
       const menu = await openMenu('category', category);
       expect(actions(menu)).not.toContain('renameSynced');
       expect(actions(menu)).not.toContain('deleteSynced');

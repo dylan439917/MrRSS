@@ -174,7 +174,7 @@ func (s *BidirectionalSyncService) pushFeedEdit(ctx context.Context, edit databa
 	if edit.SetTitle && current.Title != edit.Title {
 		request.Title = edit.Title
 	}
-	if edit.SetCategory && subscriptionCategory(*current) != edit.Category {
+	if edit.SetCategory && !sameCategory(subscriptionCategory(*current), edit.Category) {
 		request.Move, request.MoveTo = true, edit.Category
 	}
 	if request.Title != "" || request.Move {
@@ -209,11 +209,11 @@ func editApplied(edit database.ReaderFeedEdit, sub Subscription) bool {
 		(!edit.SetCategory || sameCategory(subscriptionCategory(sub), edit.Category))
 }
 
-// sameCategory treats the default category, named "Uncategorized" (or a
-// translation) by the server, as the empty name.
+// sameCategory treats the server's default category (named in the
+// account's language, "未分类" in Chinese) as the empty name.
 func sameCategory(server, target string) bool {
-	if target == "" {
-		return server == "" || server == "Uncategorized"
+	if target == "" || isDefaultCategory(target) {
+		return server == "" || isDefaultCategory(server)
 	}
 	return server == target
 }

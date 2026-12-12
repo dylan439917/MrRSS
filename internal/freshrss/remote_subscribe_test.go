@@ -30,6 +30,15 @@ type fakeReader struct {
 	hidden []Subscription
 	// exportStatus, when set, fails the OPML export.
 	exportStatus int
+	// defaultName is the default category's name ("Uncategorized" if empty).
+	defaultName string
+}
+
+func (f *fakeReader) defaultCategory() string {
+	if f.defaultName != "" {
+		return f.defaultName
+	}
+	return "Uncategorized"
 }
 
 func (f *fakeReader) addFolder(name string) {
@@ -48,7 +57,7 @@ func subscribeOK(storedURL string) func(r *http.Request, f *fakeReader) (int, st
 		if storedURL != "" {
 			url = storedURL
 		}
-		category := "Uncategorized"
+		category := f.defaultCategory()
 		if a := r.PostForm.Get("a"); a != "" {
 			category = folderName(a)
 			f.addFolder(category)
@@ -100,7 +109,7 @@ func (f *fakeReader) handler(t *testing.T) http.Handler {
 			f.folders = kept
 			for i := range f.subs {
 				if subscriptionCategory(f.subs[i]) == name {
-					f.subs[i].Categories = []Category{{ID: folderID("Uncategorized"), Label: "Uncategorized"}}
+					f.subs[i].Categories = []Category{{ID: folderID(f.defaultCategory()), Label: f.defaultCategory()}}
 				}
 			}
 			fmt.Fprint(w, "OK")

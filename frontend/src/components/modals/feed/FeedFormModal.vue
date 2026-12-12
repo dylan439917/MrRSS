@@ -136,7 +136,10 @@ onMounted(async () => {
     void reader.loadAccounts();
   } else if (isRemoteEdit.value && props.feed) {
     // The feed's account offers the categories; show the server's name.
-    const serverName = serverCategoryName(props.feed.category || '');
+    // The default category is the "FreshRSS default category" choice.
+    const serverName = props.feed.in_default_category
+      ? ''
+      : serverCategoryName(props.feed.category || '');
     categorySelection.value = serverName;
     category.value = serverName;
     await reader.loadAccounts();
